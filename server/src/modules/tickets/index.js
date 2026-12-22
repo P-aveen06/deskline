@@ -1,5 +1,6 @@
-import { notFound } from "../../shared/errors.js";
-import { readChoice, readDate, readId, readText } from "../../shared/validation.js";
+import { conflict, notFound } from "../../shared/errors.js";
+import { updateRow } from "../../shared/sql.js";
+import { readChoice, readChanges, readDate, readId, readText } from "../../shared/validation.js";
 
 export const tables = `
     CREATE TABLE IF NOT EXISTS tickets (
@@ -37,6 +38,41 @@ export function routes(api, db) {
             FROM tickets ORDER BY openedOn DESC, id DESC
         `).all();
         response.json(tickets.map((ticket) => ({ ...ticket })));
+    });
+
+    api.patch("/tickets/:id", (request, response) => {
+        const id = readId(request.params, "id");
+        const changes = readChanges(request.body, {
+            subject: readText,
+            requester: readText,
+            priority: (body, field) => readChoice(body, field, ["low", "normal", "high", "urgent"]),
+            description: (body, field) => readText(body, field, { optional: true }),
+        });
+        const ticket = updateRow(db, "tickets", id, changes);
+        if (ticket === undefined) {
+            throw notFound("Ticket not found");
+        }
+        response.json({ ...ticket });
+    });
+
+    api.post("/tickets/:id/status", (request, response) => {
+        const id = readId(request.params, "id");
+        const ticket = db.prepare("SELECT id, status FROM tickets WHERE id = ?").get(id);
+        if (ticket === undefined) {
+            throw notFound("Ticket not found");
+        }
+        const status = readChoice(request.body, "status", ["open", "pending", "solved"]);
+        const allowed = {
+            open: ["pending", "solved"],
+            pending: ["open", "solved"],
+            solved: ["open"],
+        };
+        if (!allowed[ticket.status]?.includes(status)) {
+            throw conflict("Status change not allowed");
+        }
+        const solvedOn = status === "solved" ? readDate(request.body, "date") : null;
+        const updated = updateRow(db, "tickets", id, { status, solvedOn });
+        response.json({ ...updated });
     });
 
     api.get("/tickets/:id", (request, response) => {

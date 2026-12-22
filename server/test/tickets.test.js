@@ -76,6 +76,70 @@ test("GET /api/tickets returns an empty array and sorts by date then id descendi
     assert.deepEqual(result.body.map(({ subject }) => subject), ["Latest second", "Latest first", "Earlier"]);
 });
 
+test("PATCH /api/tickets/:id updates supplied fields only and rejects blank subjects", async (t) => {
+    const request = await startApp(t);
+    const created = await create(request);
+    for (const [field, value] of Object.entries({
+        subject: "Updated printer",
+        requester: "Jo Park",
+        priority: "urgent",
+        description: "Updated floor",
+    })) {
+        const previous = (await request("GET", `/api/tickets/${created.body.id}`)).body;
+        const result = await request("PATCH", `/api/tickets/${created.body.id}`, { [field]: value });
+        assert.equal(result.status, 200);
+        assert.equal(result.body[field], value);
+        for (const unchanged of ["subject", "requester", "priority", "description"].filter((name) => name !== field)) {
+            assert.equal(result.body[unchanged], previous[unchanged]);
+        }
+    }
+    const before = await request("GET", `/api/tickets/${created.body.id}`);
+    assert.deepEqual(await request("PATCH", `/api/tickets/${created.body.id}`, { subject: " " }), {
+        status: 400,
+        body: { error: "subject is required" },
+    });
+    assert.deepEqual((await request("GET", `/api/tickets/${created.body.id}`)).body, before.body);
+    assert.deepEqual(await request("PATCH", "/api/tickets/999", { subject: "Missing" }), {
+        status: 404,
+        body: { error: "Ticket not found" },
+    });
+});
+
+test("POST /api/tickets/:id/status enforces transitions and solved dates", async (t) => {
+    const request = await startApp(t);
+    const ticket = await create(request);
+    const move = (status, date) => request("POST", `/api/tickets/${ticket.body.id}/status`, { status, ...(date ? { date } : {}) });
+    assert.equal((await move("pending")).body.status, "pending");
+    assert.equal((await move("open")).body.solvedOn, null);
+    const solved = await move("solved", "2027-01-06");
+    assert.equal(solved.status, 200);
+    assert.equal(solved.body.solvedOn, "2027-01-06");
+    assert.equal((await move("open")).body.solvedOn, null);
+    for (const [status, expected] of [["open", "pending"], ["pending", "solved"], ["solved", "open"]]) {
+        const fresh = await create(request);
+        if (status !== "open") await request("POST", `/api/tickets/${fresh.body.id}/status`, { status: "pending" });
+        const result = await request("POST", `/api/tickets/${fresh.body.id}/status`, {
+            status: expected,
+            ...(expected === "solved" ? { date: "2027-01-06" } : {}),
+        });
+        assert.equal(result.status, 200);
+    }
+    for (const [initial, target] of [["open", "open"], ["pending", "pending"], ["solved", "solved"], ["solved", "pending"]]) {
+        const fresh = await create(request);
+        if (initial !== "open") await request("POST", `/api/tickets/${fresh.body.id}/status`, { status: initial, ...(initial === "solved" ? { date: "2027-01-06" } : {}) });
+        const result = await request("POST", `/api/tickets/${fresh.body.id}/status`, { status: target });
+        assert.deepEqual(result, { status: 409, body: { error: "Status change not allowed" } });
+    }
+    assert.deepEqual(await move("closed"), { status: 400, body: { error: "status must be one of open, pending, solved" } });
+    const noDate = await create(request);
+    assert.deepEqual(await request("POST", `/api/tickets/${noDate.body.id}/status`, { status: "solved" }), {
+        status: 400, body: { error: "date is required" },
+    });
+    assert.deepEqual(await request("POST", "/api/tickets/999/status", { status: "solved", date: "2027-01-06" }), {
+        status: 404, body: { error: "Ticket not found" },
+    });
+});
+
 test("GET /api/tickets/:id returns an existing ticket or a specific 404", async (t) => {
     const request = await startApp(t);
     const created = await create(request, { priority: "normal", description: undefined });
