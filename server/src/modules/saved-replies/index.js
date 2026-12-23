@@ -34,6 +34,31 @@ export function routes(api, db) {
         response.json(replies.map((reply) => ({ ...reply })));
     });
 
+    api.post("/saved-replies/:id/fill", (request, response) => {
+        const id = readId(request.params, "id");
+        const reply = db.prepare("SELECT text FROM saved_replies WHERE id = ?").get(id);
+        if (!reply) {
+            throw notFound("Saved reply not found");
+        }
+        const values = request.body?.values;
+        if (values !== undefined && (values === null || typeof values !== "object" || Array.isArray(values))) {
+            throw badRequest("values must be an object");
+        }
+        const substitutions = values ?? {};
+        const missing = [];
+        const text = reply.text.replace(/\{([^{}]+)\}/g, (placeholder, name) => {
+            if (!Object.hasOwn(substitutions, name)) {
+                if (!missing.includes(name)) {
+                    missing.push(name);
+                }
+                return placeholder;
+            }
+            return String(substitutions[name]);
+        });
+        db.prepare("UPDATE saved_replies SET uses = uses + 1 WHERE id = ?").run(id);
+        response.json({ text, missing });
+    });
+
     api.delete("/saved-replies/:id", (request, response) => {
         const id = readId(request.params, "id");
         const result = db.prepare("DELETE FROM saved_replies WHERE id = ?").run(id);
