@@ -30,7 +30,7 @@ test("tags do not change ticket responses and five distinct tags are accepted", 
     assert.deepEqual(saved.body.tags, ["a", "b", "c", "d", "e"]);
     for (const [tags, error] of [
         [["a", "b", "c", "d", "e", "f"], "Use at most 5 tags"],
-        [["  "], "tag is required"],
+        [["  "], "A tag can't be empty"],
         ["d", "tags must be a list"],
     ]) {
         assert.deepEqual(await request("PUT", `/api/tickets/${id}/tags`, { tags }), { status: 400, body: { error } });

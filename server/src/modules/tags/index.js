@@ -34,7 +34,8 @@ export function routes(api, db) {
             throw badRequest("tags must be a list");
         }
         const tags = [...new Set(rawTags.map((value) => {
-            const tag = readText({ tag: value }, "tag");
+            const tag = readText({ tag: value }, "tag", { optional: true });
+            if (tag === null) throw badRequest("A tag can't be empty");
             return tag.toLowerCase();
         }))].sort((left, right) => left.localeCompare(right));
         if (tags.length > 5) {
