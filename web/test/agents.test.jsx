@@ -12,8 +12,48 @@ beforeEach(() => request.mockReset());
 
 describe("Agents module", () => {
     it("exports the ordered menu and route", () => {
-        expect(agentsModule.menu).toEqual({ label: "Agents", to: "/agents", order: 20 });
-        expect(agentsModule.routes.map(({ path }) => path)).toEqual(["/agents"]);
+        expect(agentsModule.menu).toEqual({ label: "Teams", to: "/teams", order: 30 });
+        expect(agentsModule.routes.map(({ path }) => path)).toEqual(["/agents", "/teams"]);
+    });
+
+    it("registers and renders Teams with agent suggestions", async () => {
+        expect(agentsModule.routes.map(({ path }) => path)).toEqual(["/agents", "/teams"]);
+        request.mockResolvedValueOnce([]).mockResolvedValueOnce([agent]);
+        renderApp("/", { modules: [agentsModule] });
+        fireEvent.click(screen.getByRole("link", { name: "Teams" }));
+        expect(await screen.findByText("No teams yet")).toBeInTheDocument();
+        expect(screen.getByLabelText("Person")).toHaveAttribute("list");
+        expect(document.querySelector(`option[value="${agent.name}"]`)).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "Teams" })).toBeInTheDocument();
+    });
+
+    it("creates a team, adds and removes a matching agent", async () => {
+        const team = { id: 3, name: "Billing", agents: [] };
+        request.mockResolvedValueOnce([team]).mockResolvedValueOnce([agent])
+            .mockResolvedValueOnce(team).mockResolvedValueOnce([{ ...team, agents: [agent] }])
+            .mockResolvedValueOnce({ ...team, agents: [agent] }).mockResolvedValueOnce([team]);
+        renderApp("/teams", { modules: [agentsModule] });
+        await screen.findByText("Billing");
+        fireEvent.change(screen.getByLabelText("Person"), { target: { value: agent.name } });
+        fireEvent.click(screen.getByRole("button", { name: "Add to Billing" }));
+        expect(await screen.findByText(agent.name)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: `Remove ${agent.name} from Billing` }));
+        await waitFor(() => expect(request).toHaveBeenCalledWith("PUT", "/teams/3/agents", { agentIds: [] }));
+    });
+
+    it("shows unmatched person and retains team name after failed creation", async () => {
+        request.mockResolvedValueOnce([{ id: 2, name: "Billing", agents: [] }]).mockResolvedValueOnce([])
+            .mockRejectedValueOnce(new Error("Team already exists"));
+        renderApp("/teams", { modules: [agentsModule] });
+        await screen.findByText("Billing");
+        fireEvent.change(screen.getByLabelText("Person"), { target: { value: "Missing" } });
+        fireEvent.click(screen.getByRole("button", { name: "Add to Billing" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("No agent with that name");
+        fireEvent.change(screen.getByLabelText("Person"), { target: { value: "" } });
+        fireEvent.change(screen.getByLabelText("Team name"), { target: { value: "Billing" } });
+        fireEvent.click(screen.getByRole("button", { name: "Add team" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Team already exists");
+        expect(screen.getByLabelText("Team name")).toHaveValue("Billing");
     });
 
     it("shows the empty state and add-agent form", async () => {
