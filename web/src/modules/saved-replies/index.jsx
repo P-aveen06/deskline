@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link, useParams } from "react-router";
 import { useLoad } from "../../hooks/use-load.js";
 import { request } from "../../api.js";
 import ActionButton from "../../components/ActionButton.jsx";
@@ -6,6 +7,40 @@ import DataTable from "../../components/DataTable.jsx";
 import Field from "../../components/Field.jsx";
 import Form from "../../components/Form.jsx";
 import Notice from "../../components/Notice.jsx";
+
+function SavedReplyDetailPage() {
+    const { id } = useParams();
+    const { data: replies = [], error, loading } = useLoad(() => request("GET", "/saved-replies"), []);
+    const reply = replies.find((item) => String(item.id) === id);
+    const [result, setResult] = useState(null);
+
+    async function fillReply(values) {
+        if (!values.name) {
+            setResult({ text: reply.text, missing: ["name"] });
+            return;
+        }
+        const filled = await request("POST", `/saved-replies/${id}/fill`, { values: { name: values.name } });
+        setResult(filled);
+    }
+
+    let content;
+    if (loading) {
+        content = <p>Loading saved reply…</p>;
+    } else if (reply) {
+        content = <>
+            <h1>{reply.title}</h1>
+            <Form initialValues={{ name: "" }} submitLabel="Fill in reply" onSubmit={fillReply}>
+                <Field label="Name" name="name" />
+            </Form>
+            <Notice>{error?.message}</Notice>
+            {result ? <><p>{result.text}</p>{result.missing.length ? <p>Still missing: name</p> : null}</> : null}
+        </>;
+    } else {
+        content = error ? <Notice>{error.message}</Notice> : <p>Saved reply not found</p>;
+    }
+
+    return <section>{content}</section>;
+}
 
 function SavedRepliesPage() {
     const { data: replies = [], error, loading, reload } = useLoad(() => request("GET", "/saved-replies"), []);
@@ -24,7 +59,7 @@ function SavedRepliesPage() {
     }
 
     const columns = [
-        { header: "Title", render: (reply) => reply.title },
+        { header: "Title", render: (reply) => <Link to={`/saved-replies/${reply.id}`}>{reply.title}</Link> },
         { header: "Reply text", render: (reply) => reply.text },
         { header: "Actions", render: (reply) => <ActionButton onClick={() => deleteReply(reply)} onError={setActionError}>Delete {reply.title}</ActionButton> },
     ];
@@ -45,7 +80,10 @@ function SavedRepliesPage() {
 
 export default {
     menu: { label: "Saved replies", to: "/saved-replies", order: 40 },
-    routes: [{ path: "/saved-replies", element: <SavedRepliesPage /> }],
+    routes: [
+        { path: "/saved-replies", element: <SavedRepliesPage /> },
+        { path: "/saved-replies/:id", element: <SavedReplyDetailPage /> },
+    ],
 };
 
 export { SavedRepliesPage };
