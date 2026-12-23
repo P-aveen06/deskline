@@ -7,8 +7,7 @@ const featureModules = Object.values(import.meta.glob("./modules/*/index.jsx", {
 
 export default function App({ modules = featureModules }) {
     const menu = modules
-        .filter((featureModule) => featureModule.menu)
-        .map((featureModule) => featureModule.menu)
+        .flatMap((featureModule) => [featureModule.menu, ...(featureModule.menuEntries ?? [])].filter(Boolean))
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     const routes = modules.flatMap((featureModule) => featureModule.routes);
 

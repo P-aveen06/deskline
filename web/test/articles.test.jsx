@@ -11,8 +11,52 @@ beforeEach(() => { request.mockReset(); localStorage.clear(); });
 describe("Articles module", () => {
     it("registers the route and menu metadata", () => {
         expect(articlesModule.menu).toEqual({ label: "Articles", to: "/articles", order: 50 });
-        expect(articlesModule.routes.map(({ path }) => path)).toEqual(["/articles"]);
+        expect(articlesModule.menuEntries).toEqual([{ label: "Help center", to: "/help", order: 55 }]);
+        expect(articlesModule.routes.map(({ path }) => path)).toEqual(["/articles", "/help"]);
     });
+    it("shows published help articles, searches, and records article-specific votes", async () => {
+        const published = { id: 8, title: "Router setup", body: "Connect the router.", status: "published" };
+        const other = { id: 9, title: "Account access", body: "Reset your password.", status: "published" };
+        request.mockResolvedValueOnce([published, other]).mockResolvedValueOnce([published]).mockResolvedValueOnce([]).mockResolvedValue(undefined);
+        renderApp("/help", { modules: [articlesModule] });
+        expect(await screen.findByText("Router setup")).toBeInTheDocument();
+        expect(screen.queryByText("No help articles yet")).not.toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Search help"), { target: { value: "router" } });
+        fireEvent.click(screen.getByRole("button", { name: "Search" }));
+        expect(await screen.findByText("Router setup")).toBeInTheDocument();
+        expect(screen.queryByText("Account access")).not.toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Search help"), { target: { value: "absent" } });
+        fireEvent.click(screen.getByRole("button", { name: "Search" }));
+        expect(await screen.findByText("Nothing found")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Search help"), { target: { value: "router" } });
+        fireEvent.click(screen.getByRole("button", { name: "Search" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Router setup helped" }));
+        expect(await screen.findByText("Thanks for your answer")).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("POST", "/help/8/votes", { helpful: true });
+        fireEvent.click(screen.getByRole("button", { name: "Router setup didn't help" }));
+        expect(request).toHaveBeenCalledWith("POST", "/help/8/votes", { helpful: false });
+    });
+    it("shows help load and search errors while retaining the query", async () => {
+        request.mockRejectedValueOnce(new Error("help failed"));
+        renderApp("/help", { modules: [articlesModule] });
+        expect(await screen.findByRole("alert")).toHaveTextContent("help failed");
+        cleanup();
+        request.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("search failed"));
+        renderApp("/help", { modules: [articlesModule] });
+        await screen.findByText("No help articles yet");
+        fireEvent.change(screen.getByLabelText("Search help"), { target: { value: "keep this" } });
+        fireEvent.click(screen.getByRole("button", { name: "Search" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("search failed");
+        expect(screen.getByLabelText("Search help")).toHaveValue("keep this");
+    });
+    it("shows rejected vote errors without thanks", async () => {
+        request.mockResolvedValueOnce([article]).mockRejectedValueOnce(new Error("vote failed"));
+        renderApp("/help", { modules: [articlesModule] });
+        fireEvent.click(await screen.findByRole("button", { name: `${article.title} helped` }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("vote failed");
+        expect(screen.queryByText("Thanks for your answer")).not.toBeInTheDocument();
+    });
+
     it("shows an empty page and labelled fields", async () => {
         request.mockResolvedValue([]);
         renderApp("/articles", { modules: [articlesModule] });
