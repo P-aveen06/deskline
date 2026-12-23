@@ -48,6 +48,42 @@ test("GET replies returns empty then oldest-first replies", async (t) => {
     ]);
 });
 
+test("notes and conversation preserve insertion order while requester views hide notes", async (t) => {
+    const request = await startApp(t);
+    const ticket = await createTicket(request);
+    const base = `/api/tickets/${ticket.id}`;
+    assert.deepEqual((await request("GET", `${base}/conversation`)).body, []);
+    const reply1 = await request("POST", `${base}/replies`, { author: "agent", text: "First" });
+    const note = await request("POST", `${base}/notes`, { text: "Internal" });
+    const reply2 = await request("POST", `${base}/replies`, { author: "requester", text: "Last" });
+    assert.equal(note.status, 201);
+    assert.equal(typeof note.body.id, "number");
+    assert.deepEqual((await request("GET", `${base}/conversation`)).body.map(({ kind, text, author }) => ({ kind, text, author })), [
+        { kind: "reply", text: "First", author: "agent" },
+        { kind: "note", text: "Internal", author: null },
+        { kind: "reply", text: "Last", author: "requester" },
+    ]);
+    assert.deepEqual((await request("GET", `${base}/conversation?view=requester`)).body.map(({ text }) => text), ["First", "Last"]);
+    assert.deepEqual((await request("GET", `${base}/replies`)).body.map(({ text }) => text), ["First", "Last"]);
+    assert.equal(reply1.status, 201);
+    assert.equal(reply2.status, 201);
+});
+
+test("notes validate text and new endpoints reject missing tickets", async (t) => {
+    const request = await startApp(t);
+    const ticket = await createTicket(request);
+    assert.deepEqual(await request("POST", `/api/tickets/${ticket.id}/notes`, { text: " " }), {
+        status: 400, body: { error: "text is required" },
+    });
+    for (const [method, path, body] of [
+        ["POST", "/api/tickets/999/notes", { text: "Unattached" }],
+        ["GET", "/api/tickets/999/conversation"],
+        ["GET", "/api/tickets/999/replies"],
+    ]) {
+        assert.deepEqual(await request(method, path, body), { status: 404, body: { error: "Ticket not found" } });
+    }
+});
+
 test("requester replies reopen pending and solved tickets; agent replies preserve status", async (t) => {
     const request = await startApp(t);
     for (const status of ["pending", "solved"]) {
