@@ -93,6 +93,41 @@ describe("Conversations module", () => {
         ]);
     });
 
+    it("orders non-numeric reply IDs oldest first after sending and reload", async () => {
+        const savedReplies = [];
+        request.mockImplementation(async (method, path, body) => {
+            if (method === "POST") {
+                const saved = { ...reply(body.text, body.author), id: `reply-${savedReplies.length + 1}` };
+                savedReplies.unshift(saved);
+                return saved;
+            }
+            if (path === "/tickets/1") return ticket;
+            if (path === "/tickets/1/replies") return [...savedReplies];
+            return [];
+        });
+        const view = renderApp("/conversations/1", { modules: [conversationModule] });
+        await screen.findByText("Nothing said yet");
+        fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "First" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        expect(await screen.findByText("First — agent")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "Second" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        const table = await screen.findByRole("table");
+        await waitFor(() => expect(within(table).getByText("Second — agent")).toBeInTheDocument());
+        expect([...within(table).getAllByRole("row").slice(1)].map((row) => row.textContent)).toEqual([
+            "First — agent",
+            "Second — agent",
+        ]);
+        view.unmount();
+        renderApp("/conversations/1", { modules: [conversationModule] });
+        const reloadedTable = await screen.findByRole("table");
+        await waitFor(() => expect(within(reloadedTable).getByText("Second — agent")).toBeInTheDocument());
+        expect([...within(reloadedTable).getAllByRole("row").slice(1)].map((row) => row.textContent)).toEqual([
+            "First — agent",
+            "Second — agent",
+        ]);
+    });
+
     it("shows empty-text validation from API", async () => {
         request.mockResolvedValueOnce(ticket).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("text is required"));
         renderApp("/conversations/1", { modules: [conversationModule] });

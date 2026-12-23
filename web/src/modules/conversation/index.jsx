@@ -35,7 +35,10 @@ function ConversationPage() {
 
     if (ticketLoading) return <p>Loading ticket…</p>;
     if (!ticket) return <Notice>{ticketError?.message}</Notice>;
-    const orderedReplies = [...(refreshedReplies ?? replies)].sort((first, second) => first.id - second.id);
+    const orderedReplies = [...(refreshedReplies ?? replies)].sort((first, second) => {
+        if (typeof first.id === "number" && typeof second.id === "number") return first.id - second.id;
+        return String(first.id).localeCompare(String(second.id));
+    });
     const columns = [{ header: "Reply", render: (reply) => `${reply.text} — ${reply.author}` }];
     return (
         <section>
