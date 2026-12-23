@@ -24,23 +24,24 @@ function ConversationsPage() {
 function ConversationPage() {
     const { id } = useParams();
     const { data: ticket, error: ticketError, loading: ticketLoading } = useLoad(() => request("GET", `/tickets/${id}`), [id]);
-    const { data: replies = [], error: repliesError, loading: repliesLoading, reload } = useLoad(() => request("GET", `/tickets/${id}/replies`), [id]);
-    const [actionError, setActionError] = useState(null);
+    const { data: replies = [], error: repliesError, loading: repliesLoading } = useLoad(() => request("GET", `/tickets/${id}/replies`), [id]);
+    const [refreshedReplies, setRefreshedReplies] = useState(null);
 
     async function sendReply(values) {
-        setActionError(null);
         await request("POST", `/tickets/${id}/replies`, values);
-        reload();
+        const refreshed = await request("GET", `/tickets/${id}/replies`);
+        setRefreshedReplies(refreshed);
     }
 
     if (ticketLoading) return <p>Loading ticket…</p>;
     if (!ticket) return <Notice>{ticketError?.message}</Notice>;
+    const orderedReplies = [...(refreshedReplies ?? replies)].sort((first, second) => first.id - second.id);
     const columns = [{ header: "Reply", render: (reply) => `${reply.text} — ${reply.author}` }];
     return (
         <section>
             <h1>{ticket.subject}</h1>
-            <Notice>{ticketError?.message ?? repliesError?.message ?? actionError?.message}</Notice>
-            {repliesLoading ? <p>Loading replies…</p> : <DataTable columns={columns} rows={replies} emptyText="Nothing said yet" />}
+            <Notice>{ticketError?.message ?? repliesError?.message}</Notice>
+            {repliesLoading ? <p>Loading replies…</p> : <DataTable columns={columns} rows={orderedReplies} emptyText="Nothing said yet" />}
             <Form key={id} initialValues={{ text: "", author: "agent" }} submitLabel="Send" onSubmit={sendReply}>
                 <Field label="Reply" name="text" />
                 <ChoiceField label="Author" name="author" choices={[{ value: "agent", label: "As agent" }, { value: "requester", label: "As requester" }]} />

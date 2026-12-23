@@ -63,7 +63,7 @@ describe("Conversations module", () => {
         renderApp("/conversations/1", { modules: [conversationModule] });
         await screen.findByText("Nothing said yet");
         fireEvent.click(screen.getByRole("button", { name: "Send" }));
-        expect(await screen.findByRole("alert")).toHaveTextContent("text is required");
+        expect(await screen.findByText("text is required", { selector: '[role="alert"]' })).toBeInTheDocument();
     });
 
     it("shows rejected reply errors and retains the typed reply", async () => {
@@ -72,7 +72,7 @@ describe("Conversations module", () => {
         await screen.findByText("Nothing said yet");
         fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "Keep this" } });
         fireEvent.click(screen.getByRole("button", { name: "Send" }));
-        expect(await screen.findByRole("alert")).toHaveTextContent("reply failed");
+        expect(await screen.findByText("reply failed", { selector: '[role="alert"]' })).toBeInTheDocument();
         expect(screen.getByLabelText("Reply")).toHaveValue("Keep this");
     });
 
