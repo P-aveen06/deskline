@@ -33,6 +33,7 @@ describe("Incidents module", () => {
         setup();
         fireEvent.click(screen.getByRole("link", { name: "Service status" }));
         expect(screen.getByRole("heading", { name: "Service status" })).toBeInTheDocument();
+        expect(screen.getByText("Now: all good")).toBeInTheDocument();
     });
 
     it("shows controls and selects Minor initially", async () => {
@@ -73,6 +74,14 @@ describe("Incidents module", () => {
         renderApp("/status", { modules: [incidentsModule] });
         enterReport("Email is slow", "major");
         expect(await screen.findByText("Now: major problems")).toBeInTheDocument();
+    });
+
+    it("handles an unexpected rejection from the initial aggregate reload", async () => {
+        const failure = new Error("initial reload failed");
+        const all = vi.spyOn(Promise, "all").mockRejectedValueOnce(failure);
+        setup();
+        expect(await screen.findByRole("alert")).toHaveTextContent("initial reload failed");
+        all.mockRestore();
     });
 
     it("shows a required-title error", async () => {

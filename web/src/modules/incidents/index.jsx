@@ -32,7 +32,7 @@ function IncidentsPage() {
 
     const reload = useCallback(() => Promise.all([loadStatus(), loadIncidents()]), [loadStatus, loadIncidents]);
     useEffect(() => {
-        Promise.resolve().then(reload);
+        Promise.resolve().then(reload).catch((error) => setStatusError(error));
     }, [reload]);
 
     async function report({ title, startedOn, startedAt, impact }) {
