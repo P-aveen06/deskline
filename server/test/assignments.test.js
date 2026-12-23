@@ -30,8 +30,11 @@ test("assignments can be read, replaced, and deleted", async (t) => {
     assert.deepEqual(await request("PUT", `/api/tickets/${ticket.id}/assignment`, { agentId: second.id }), {
         status: 200, body: { ticketId: ticket.id, agentId: second.id, agentName: second.name },
     });
+    assert.deepEqual(await request("POST", `/api/tickets/${ticket.id}/assignment`, { agentId: first.id }), {
+        status: 200, body: { ticketId: ticket.id, agentId: first.id, agentName: first.name },
+    });
     assert.deepEqual(await request("GET", `/api/tickets/${ticket.id}/assignment`), {
-        status: 200, body: { ticketId: ticket.id, agentId: second.id, agentName: second.name },
+        status: 200, body: { ticketId: ticket.id, agentId: first.id, agentName: first.name },
     });
     assert.deepEqual(await request("DELETE", `/api/tickets/${ticket.id}/assignment`), { status: 204, body: undefined });
     assert.deepEqual((await request("GET", `/api/tickets/${ticket.id}/assignment`)).body,
@@ -43,16 +46,21 @@ test("missing resources and agentId return errors without changing assignments",
     const ticket = await createTicket(request);
     const agent = await createAgent(request);
     await request("PUT", `/api/tickets/${ticket.id}/assignment`, { agentId: agent.id });
-    for (const method of ["GET", "PUT", "DELETE"]) {
-        const result = await request(method, "/api/tickets/999/assignment", method === "PUT" ? { agentId: agent.id } : undefined);
+    for (const method of ["GET", "PUT", "POST", "DELETE"]) {
+        const result = await request(method, "/api/tickets/999/assignment", ["PUT", "POST"].includes(method) ? { agentId: agent.id } : undefined);
         assert.deepEqual(result, { status: 404, body: { error: "Ticket not found" } });
     }
-    assert.deepEqual(await request("PUT", `/api/tickets/${ticket.id}/assignment`, { agentId: 999 }), {
-        status: 404, body: { error: "Agent not found" },
-    });
-    assert.deepEqual(await request("PUT", `/api/tickets/${ticket.id}/assignment`, {}), {
-        status: 400, body: { error: "agentId is required" },
-    });
+    for (const method of ["PUT", "POST"]) {
+        assert.deepEqual(await request(method, `/api/tickets/${ticket.id}/assignment`, { agentId: 999 }), {
+            status: 404, body: { error: "Agent not found" },
+        });
+        assert.deepEqual(await request(method, `/api/tickets/${ticket.id}/assignment`, {}), {
+            status: 400, body: { error: "agentId is required" },
+        });
+        assert.deepEqual(await request(method, `/api/tickets/${ticket.id}/assignment`, { agentId: "invalid" }), {
+            status: 400, body: { error: "agentId must be a whole number" },
+        });
+    }
     assert.deepEqual((await request("GET", `/api/tickets/${ticket.id}/assignment`)).body,
         { ticketId: ticket.id, agentId: agent.id, agentName: agent.name });
 });

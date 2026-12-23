@@ -52,7 +52,7 @@ export function routes(api, db) {
         WHERE tickets.id = ?
     `);
 
-    api.put("/tickets/:id/assignment", (request, response) => {
+    const assignTicket = (request, response) => {
         const ticketId = readId(request.params, "id");
         findTicket(ticketId);
         const agentId = readWholeNumber(request.body, "agentId", { min: 1 });
@@ -65,7 +65,9 @@ export function routes(api, db) {
             ON CONFLICT(ticketId) DO UPDATE SET agentId = excluded.agentId
         `).run(ticketId, agentId);
         response.json({ ticketId, agentId: agent.id, agentName: agent.name });
-    });
+    };
+    api.put("/tickets/:id/assignment", assignTicket);
+    api.post("/tickets/:id/assignment", assignTicket);
 
     api.get("/tickets/:id/assignment", (request, response) => {
         const ticketId = readId(request.params, "id");
