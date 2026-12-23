@@ -75,7 +75,7 @@ h1 {
 }
 
 .menu-title {
-    display: none;
+    display: block;
     margin: 0;
     padding: 0.75rem 0.75rem 0.25rem;
     color: var(--nav-title);
