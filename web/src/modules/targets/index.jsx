@@ -52,7 +52,7 @@ function TargetsPage() {
                 </Form>
             ) : null}
             <Notice>{saved ? "Saved" : null}</Notice>
-            <Form initialValues={{ date: "", time: "", priority: "normal" }} submitLabel="Show due time" onSubmit={calculate}>
+            <Form initialValues={{ date: "", time: "", priority: "normal" }} resetOnSubmit={false} submitLabel="Show due time" onSubmit={calculate}>
                 <Field label="Asked on" name="date" type="date" />
                 <Field label="Asked at" name="time" type="time" />
                 <ChoiceField label="Priority" name="priority" choices={Object.entries(labels).map(([value, label]) => ({ value, label }))} />
