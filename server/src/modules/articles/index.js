@@ -1,16 +1,36 @@
 import { notFound } from "../../shared/errors.js";
-import { readChanges, readChoice, readId, readText } from "../../shared/validation.js";
+import { readBoolean, readChanges, readChoice, readId, readText } from "../../shared/validation.js";
 
 export const tables = `
     CREATE TABLE IF NOT EXISTS articles (
         id INTEGER PRIMARY KEY,
         title TEXT NOT NULL,
         body TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published'))
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+        yes_votes INTEGER NOT NULL DEFAULT 0,
+        no_votes INTEGER NOT NULL DEFAULT 0
     )
 `;
 
 export function routes(api, db) {
+    api.get("/help", (request, response) => {
+        const query = readText(request.query, "q", { optional: true });
+        const articles = query === null
+            ? db.prepare("SELECT id, title, body FROM articles WHERE status = 'published' ORDER BY title COLLATE NOCASE").all()
+            : db.prepare("SELECT id, title, body FROM articles WHERE status = 'published' AND (LOWER(title) LIKE LOWER(?) OR LOWER(body) LIKE LOWER(?)) ORDER BY CASE WHEN LOWER(title) LIKE LOWER(?) THEN 0 ELSE 1 END, title COLLATE NOCASE").all(`%${query}%`, `%${query}%`, `%${query}%`);
+        response.json(articles.map((article) => ({ ...article })));
+    });
+
+    api.post("/help/:id/votes", (request, response) => {
+        const id = readId(request.params, "id");
+        const helpful = readBoolean(request.body, "helpful");
+        const article = db.prepare("SELECT id FROM articles WHERE id = ? AND status = 'published'").get(id);
+        if (article === undefined) throw notFound("Article not found");
+        const column = helpful ? "yes_votes" : "no_votes";
+        const counts = db.prepare(`UPDATE articles SET ${column} = ${column} + 1 WHERE id = ? RETURNING yes_votes, no_votes`).get(id);
+        response.status(201).json({ yes: counts.yes_votes, no: counts.no_votes });
+    });
+
     api.post("/articles", (request, response) => {
         const title = readText(request.body, "title");
         const body = readText(request.body, "body");

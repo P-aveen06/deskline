@@ -5,6 +5,29 @@ import { startApp } from "./support.js";
 const values = { title: "Connect to the Wi-Fi", body: "Choose Office and enter the code." };
 const create = (request, overrides = {}) => request("POST", "/api/articles", { ...values, ...overrides });
 
+test("help lists only published articles and searches title matches before body matches", async (t) => {
+    const request = await startApp(t);
+    assert.deepEqual(await request("GET", "/api/help"), { status: 200, body: [] });
+    const bodyMatch = await create(request, { title: "Aardvark guide", body: "Steps for WI-Fi." });
+    const titleMatch = await create(request, { title: "Wi-Fi connection", body: "Connect the device." });
+    await create(request, { title: "Wi-Fi draft", body: "Draft only." });
+    for (const article of [bodyMatch, titleMatch]) await request("PATCH", `/api/articles/${article.body.id}`, { status: "published" });
+    assert.deepEqual((await request("GET", "/api/help")).body.map(({ title }) => title), ["Aardvark guide", "Wi-Fi connection"]);
+    assert.deepEqual((await request("GET", "/api/help?q=wi-fi")).body.map(({ title }) => title), ["Wi-Fi connection", "Aardvark guide"]);
+});
+
+test("help votes persist yes and no counts and reject invalid or unpublished articles", async (t) => {
+    const request = await startApp(t);
+    const draft = await create(request);
+    const path = `/api/help/${draft.body.id}/votes`;
+    assert.deepEqual(await request("POST", path, { helpful: true }), { status: 404, body: { error: "Article not found" } });
+    assert.deepEqual(await request("POST", `/api/help/999/votes`, { helpful: true }), { status: 404, body: { error: "Article not found" } });
+    await request("PATCH", `/api/articles/${draft.body.id}`, { status: "published" });
+    assert.deepEqual(await request("POST", path, { helpful: "yes" }), { status: 400, body: { error: "helpful must be true or false" } });
+    assert.deepEqual(await request("POST", path, { helpful: true }), { status: 201, body: { yes: 1, no: 0 } });
+    assert.deepEqual(await request("POST", path, { helpful: false }), { status: 201, body: { yes: 1, no: 1 } });
+});
+
 test("articles are created as drafts and only published articles are listed in case-insensitive order", async (t) => {
     const request = await startApp(t);
     assert.deepEqual(await request("GET", "/api/articles"), { status: 200, body: [] });
