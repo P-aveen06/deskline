@@ -41,6 +41,42 @@ test("targets accept boundary hours and reject invalid hours", async (t) => {
     }
 });
 
+test("due calculations use weekday working hours", async (t) => {
+    const request = await startApp(t);
+    await request("PUT", "/api/targets/high", { hours: 4 });
+    const cases = [
+        ["2027-01-04", "10:00", "2027-01-04", "14:00"],
+        ["2027-01-04", "15:00", "2027-01-05", "11:00"],
+        ["2027-01-08", "16:00", "2027-01-11", "12:00"],
+        ["2027-01-09", "12:00", "2027-01-11", "13:00"],
+        ["2027-01-04", "13:00", "2027-01-04", "17:00"],
+        ["2027-01-04", "08:59", "2027-01-04", "13:00"],
+        ["2027-01-04", "09:00", "2027-01-04", "13:00"],
+        ["2027-01-04", "16:59", "2027-01-05", "12:59"],
+        ["2027-01-04", "17:00", "2027-01-05", "13:00"],
+    ];
+    for (const [date, time, dueOn, dueAt] of cases) {
+        const result = await request("GET", `/api/targets/due?priority=high&date=${date}&time=${time}`);
+        assert.deepEqual(result, { status: 200, body: { priority: "high", hours: 4, dueOn, dueAt } });
+    }
+});
+
+test("due endpoint validates priority, date, and time", async (t) => {
+    const request = await startApp(t);
+    await request("PUT", "/api/targets/high", { hours: 4 });
+    for (const [query, error] of [
+        ["priority=unknown&date=2027-01-04&time=10:00", "priority must be one of low, normal, high, urgent"],
+        ["priority=high&time=10:00", "date is required"],
+        ["priority=high&date=&time=10:00", "date is required"],
+        ["priority=high&date=2027-02-30&time=10:00", "date must be a real date like 2027-01-31"],
+        ["priority=high&date=2027-01-04&time=25:00", "time must be a 24 hour time like 09:00"],
+    ]) {
+        assert.deepEqual(await request("GET", `/api/targets/due?${query}`), {
+            status: 400, body: { error },
+        });
+    }
+});
+
 test("unknown target priority returns 404", async (t) => {
     const request = await startApp(t);
     assert.deepEqual(await request("PUT", "/api/targets/other", { hours: 6 }), {
