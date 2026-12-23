@@ -12,7 +12,7 @@ beforeEach(() => request.mockReset());
 describe("Saved replies module", () => {
     it("registers the menu and route", () => {
         expect(savedRepliesModule.menu).toEqual({ label: "Saved replies", to: "/saved-replies", order: 40 });
-        expect(savedRepliesModule.routes.map(({ path }) => path)).toEqual(["/saved-replies"]);
+        expect(savedRepliesModule.routes.map(({ path }) => path)).toEqual(["/saved-replies", "/saved-replies/:id"]);
     });
 
     it("shows an empty state and correctly labelled fields", async () => {
@@ -44,10 +44,40 @@ describe("Saved replies module", () => {
         request.mockResolvedValueOnce([reply]).mockResolvedValueOnce(undefined).mockResolvedValueOnce([]);
         renderApp("/saved-replies", { modules: [savedRepliesModule] });
         const table = await screen.findByRole("table");
-        expect(within(table).getByText(reply.title)).toBeInTheDocument();
+        expect(within(table).getByRole("link", { name: reply.title })).toHaveAttribute("href", "/saved-replies/1");
         fireEvent.click(screen.getByRole("button", { name: `Delete ${reply.title}` }));
         await screen.findByText("No saved replies yet");
         expect(request).toHaveBeenCalledWith("DELETE", "/saved-replies/1");
+    });
+
+    it("fills a saved reply and reports missing names", async () => {
+        request.mockResolvedValueOnce([reply]).mockResolvedValueOnce({ text: "Hi Dev", missing: [] });
+        renderApp("/saved-replies/1", { modules: [savedRepliesModule] });
+        expect(await screen.findByRole("heading", { name: reply.title })).toBeInTheDocument();
+        expect(screen.getByLabelText("Name")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Dev" } });
+        fireEvent.click(screen.getByRole("button", { name: "Fill in reply" }));
+        expect(await screen.findByText("Hi Dev")).toBeInTheDocument();
+        expect(screen.queryByText("Still missing: name")).not.toBeInTheDocument();
+        expect(request).toHaveBeenLastCalledWith("POST", "/saved-replies/1/fill", { values: { name: "Dev" } });
+
+        cleanup();
+        request.mockReset().mockResolvedValueOnce([reply]).mockResolvedValueOnce({ text: reply.text, missing: ["name"] });
+        renderApp("/saved-replies/1", { modules: [savedRepliesModule] });
+        await screen.findByRole("heading", { name: reply.title });
+        fireEvent.click(screen.getByRole("button", { name: "Fill in reply" }));
+        expect(await screen.findByText(reply.text)).toBeInTheDocument();
+        expect(screen.getByText("Still missing: name")).toBeInTheDocument();
+    });
+
+    it("shows a rejected fill request and keeps the entered name", async () => {
+        request.mockResolvedValueOnce([reply]).mockRejectedValueOnce(new Error("fill failed"));
+        renderApp("/saved-replies/1", { modules: [savedRepliesModule] });
+        await screen.findByRole("heading", { name: reply.title });
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Dev" } });
+        fireEvent.click(screen.getByRole("button", { name: "Fill in reply" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("fill failed");
+        expect(screen.getByLabelText("Name")).toHaveValue("Dev");
     });
 
     it("shows rejected load, save, and delete requests and keeps failed values", async () => {
