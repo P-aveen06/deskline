@@ -1,4 +1,4 @@
-import { readChoice, readText } from "../../shared/validation.js";
+import { readChoice, readText, readWholeNumber } from "../../shared/validation.js";
 
 const statuses = ["open", "pending", "solved"];
 const priorities = ["low", "normal", "high", "urgent"];
@@ -8,6 +8,7 @@ export function routes(api, db) {
     api.get("/ticket-search", (request, response) => {
         const query = request.query;
         const q = readText(query, "q", { optional: true });
+        const page = query.page === undefined ? 1 : readWholeNumber({ page: Number(query.page) }, "page", { min: 1 });
         const status = query.status === undefined ? null : readChoice(query, "status", statuses);
         const priority = query.priority === undefined ? null : readChoice(query, "priority", priorities);
         const conditions = [];
@@ -28,8 +29,9 @@ export function routes(api, db) {
         }
         const where = conditions.length === 0 ? "" : `WHERE ${conditions.join(" AND ")}`;
         const total = db.prepare(`SELECT COUNT(*) AS total FROM tickets ${where}`).get(...values).total;
-        const tickets = db.prepare(`SELECT ${ticketColumns} FROM tickets ${where} ORDER BY openedOn DESC, id DESC`)
-            .all(...values).map((ticket) => ({ ...ticket }));
-        response.json({ total, tickets });
+        const pageCount = Math.max(1, Math.ceil(total / 10));
+        const tickets = db.prepare(`SELECT ${ticketColumns} FROM tickets ${where} ORDER BY openedOn DESC, id DESC LIMIT 10 OFFSET ?`)
+            .all(...values, (page - 1) * 10).map((ticket) => ({ ...ticket }));
+        response.json({ page, pageCount, total, tickets });
     });
 }
