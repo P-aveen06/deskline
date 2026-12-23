@@ -20,6 +20,31 @@ export function routes(api, db) {
         return db.prepare("SELECT tag FROM ticket_tags WHERE ticketId = ? ORDER BY tag").all(id).map(({ tag }) => tag);
     }
 
+    api.get("/tags", (_request, response) => {
+        const tags = db.prepare(`
+            SELECT tag AS name, COUNT(*) AS ticketCount
+            FROM ticket_tags
+            GROUP BY tag
+            ORDER BY ticketCount DESC, name
+        `).all();
+        response.json(tags);
+    });
+
+    api.get("/tags/:tag/tickets", (request, response) => {
+        const tag = readText(request.params, "tag").toLowerCase();
+        const tickets = db.prepare(`
+            SELECT tickets.id, tickets.subject, tickets.status, tickets.priority
+            FROM tickets
+            JOIN ticket_tags ON ticket_tags.ticketId = tickets.id
+            WHERE ticket_tags.tag = ?
+            ORDER BY tickets.openedOn DESC, tickets.id DESC
+        `).all(tag);
+        if (tickets.length === 0) {
+            throw notFound("Tag not found");
+        }
+        response.json(tickets);
+    });
+
     api.get("/tickets/:id/tags", (request, response) => {
         const id = readId(request.params, "id");
         requireTicket(id);
