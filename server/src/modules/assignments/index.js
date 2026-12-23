@@ -9,6 +9,35 @@ export const tables = `
 `;
 
 export function routes(api, db) {
+    api.get("/workload", (_request, response) => {
+        const agents = db.prepare(`
+            SELECT agents.id AS agentId, agents.name,
+                COUNT(CASE WHEN tickets.status = 'open' THEN 1 END) AS openCount,
+                COUNT(CASE WHEN tickets.status = 'pending' THEN 1 END) AS pendingCount
+            FROM agents
+            LEFT JOIN ticket_assignments ON ticket_assignments.agentId = agents.id
+            LEFT JOIN tickets ON tickets.id = ticket_assignments.ticketId
+            GROUP BY agents.id, agents.name
+            ORDER BY agents.name, agents.id
+        `).all();
+        const unassigned = db.prepare(`
+            SELECT tickets.id, tickets.subject, tickets.priority
+            FROM tickets
+            LEFT JOIN ticket_assignments ON ticket_assignments.ticketId = tickets.id
+            WHERE ticket_assignments.ticketId IS NULL AND tickets.status IN ('open', 'pending')
+            ORDER BY CASE tickets.priority
+                WHEN 'urgent' THEN 0
+                WHEN 'high' THEN 1
+                WHEN 'normal' THEN 2
+                WHEN 'low' THEN 3
+            END, tickets.id
+        `).all();
+        response.json({
+            agents: agents.map((agent) => ({ ...agent })),
+            unassigned: unassigned.map((ticket) => ({ ...ticket })),
+        });
+    });
+
     const findTicket = (ticketId) => {
         const ticket = db.prepare("SELECT id FROM tickets WHERE id = ?").get(ticketId);
         if (ticket === undefined) {
