@@ -100,8 +100,7 @@ function TeamsPage() {
 }
 
 export default {
-    menu: { label: "Agents", to: "/agents", order: 20 },
-    extraMenus: [{ label: "Teams", to: "/teams", order: 30 }],
+    menu: { label: "Teams", to: "/teams", order: 30 },
     routes: [
         { path: "/agents", element: <AgentsPage /> },
         { path: "/teams", element: <TeamsPage /> },

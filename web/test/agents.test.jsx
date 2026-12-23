@@ -12,15 +12,15 @@ beforeEach(() => request.mockReset());
 
 describe("Agents module", () => {
     it("exports the ordered menu and route", () => {
-        expect(agentsModule.menu).toEqual({ label: "Agents", to: "/agents", order: 20 });
+        expect(agentsModule.menu).toEqual({ label: "Teams", to: "/teams", order: 30 });
         expect(agentsModule.routes.map(({ path }) => path)).toEqual(["/agents", "/teams"]);
-        expect(agentsModule.extraMenus).toEqual([{ label: "Teams", to: "/teams", order: 30 }]);
     });
 
     it("registers and renders Teams with agent suggestions", async () => {
         expect(agentsModule.routes.map(({ path }) => path)).toEqual(["/agents", "/teams"]);
         request.mockResolvedValueOnce([]).mockResolvedValueOnce([agent]);
-        renderApp("/teams", { modules: [agentsModule] });
+        renderApp("/", { modules: [agentsModule] });
+        fireEvent.click(screen.getByRole("link", { name: "Teams" }));
         expect(await screen.findByText("No teams yet")).toBeInTheDocument();
         expect(screen.getByLabelText("Person")).toHaveAttribute("list");
         expect(document.querySelector(`option[value="${agent.name}"]`)).toBeInTheDocument();
