@@ -3,7 +3,7 @@ import { FormContext } from "./form-context.js";
 import Notice from "./Notice.jsx";
 import ActionButton from "./ActionButton.jsx";
 
-export default function Form({ initialValues, children, submitLabel, onSubmit, onCancel }) {
+export default function Form({ initialValues, children, submitLabel, onSubmit, onCancel, resetOnSubmit = true }) {
     const [values, setValues] = useState(initialValues);
     const [error, setError] = useState(null);
     const [sending, setSending] = useState(false);
@@ -18,7 +18,7 @@ export default function Form({ initialValues, children, submitLabel, onSubmit, o
         setSending(true);
         try {
             await onSubmit(values);
-            setValues(initialValues);
+            if (resetOnSubmit) setValues(initialValues);
         } catch (failure) {
             setError(failure.message);
         } finally {
