@@ -26,7 +26,7 @@ test("ticket search finds subject, description, and requester case-insensitively
     const result = await request("GET", "/api/ticket-search?q=printer");
     assert.equal(result.body.total, 3);
     assert.deepEqual(result.body.tickets.map(({ subject }) => subject), ["Account issue", "Connection issue", "PRINTER offline"]);
-    assert.deepEqual((await request("GET", "/api/ticket-search?q=absent")).body, { total: 0, tickets: [] });
+    assert.deepEqual((await request("GET", "/api/ticket-search?q=absent")).body, { page: 1, pageCount: 1, total: 0, tickets: [] });
 });
 
 test("ticket search applies status, priority, and combined filters; no filters include all", async (t) => {
@@ -63,6 +63,40 @@ test("ticket search treats percent and underscore as literal characters", async 
     await create(request, { subject: "Code A-B" });
     assert.deepEqual((await request("GET", "/api/ticket-search?q=%25")).body.tickets.map(({ subject }) => subject), ["100% safe"]);
     assert.deepEqual((await request("GET", "/api/ticket-search?q=%5F")).body.tickets.map(({ subject }) => subject), ["Code A_B"]);
+});
+
+test("ticket search paginates results, preserves filtered totals, and validates page", async (t) => {
+    const request = await startApp(t);
+    for (let index = 1; index <= 20; index += 1) {
+        await create(request, { subject: `Target ${String(index).padStart(2, "0")}`, priority: index <= 11 ? "high" : "normal" });
+    }
+    const pageTwo = await request("GET", "/api/ticket-search?q=Target&page=2");
+    assert.equal(pageTwo.body.page, 2);
+    assert.equal(pageTwo.body.pageCount, 2);
+    assert.equal(pageTwo.body.total, 20);
+    assert.deepEqual(pageTwo.body.tickets.map(({ subject }) => subject), ["Target 10", "Target 09", "Target 08", "Target 07", "Target 06", "Target 05", "Target 04", "Target 03", "Target 02", "Target 01"]);
+    const firstPage = await request("GET", "/api/ticket-search?q=Target");
+    assert.equal(firstPage.body.page, 1);
+    assert.deepEqual(firstPage.body.tickets.map(({ subject }) => subject), ["Target 20", "Target 19", "Target 18", "Target 17", "Target 16", "Target 15", "Target 14", "Target 13", "Target 12", "Target 11"]);
+    assert.deepEqual((await request("GET", "/api/ticket-search?q=Target&page=3")).body, { page: 3, pageCount: 2, total: 20, tickets: [] });
+    assert.deepEqual(await request("GET", "/api/ticket-search?page=0"), { status: 400, body: { error: "page must be at least 1" } });
+    assert.deepEqual(await request("GET", "/api/ticket-search?page=x"), { status: 400, body: { error: "page must be a whole number" } });
+});
+
+test("ticket search filters are applied before pagination", async (t) => {
+    const request = await startApp(t);
+    for (let index = 1; index <= 11; index += 1) {
+        await create(request, { subject: `Target ${String(index).padStart(2, "0")}`, priority: "high" });
+    }
+    const pending = await create(request, { subject: "Target pending", priority: "high" });
+    await create(request, { subject: "Target normal", priority: "normal" });
+    await request("POST", `/api/tickets/${pending.id}/status`, { status: "pending" });
+    const first = await request("GET", "/api/ticket-search?q=Target&status=open&priority=high&page=1");
+    const second = await request("GET", "/api/ticket-search?q=Target&status=open&priority=high&page=2");
+    assert.equal(first.body.total, 11);
+    assert.equal(first.body.pageCount, 2);
+    assert.equal(first.body.tickets.length, 10);
+    assert.deepEqual(second.body.tickets.map(({ subject }) => subject), ["Target 01"]);
 });
 
 test("ticket search accepts no filters and an empty optional text query", async (t) => {
