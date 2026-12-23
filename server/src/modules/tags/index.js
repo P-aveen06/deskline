@@ -1,0 +1,48 @@
+import { notFound, badRequest } from "../../shared/errors.js";
+import { readId, readText } from "../../shared/validation.js";
+
+export const tables = `
+    CREATE TABLE IF NOT EXISTS ticket_tags (
+        ticketId INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+        tag TEXT NOT NULL,
+        PRIMARY KEY (ticketId, tag)
+    )
+`;
+
+export function routes(api, db) {
+    function requireTicket(id) {
+        if (db.prepare("SELECT id FROM tickets WHERE id = ?").get(id) === undefined) {
+            throw notFound("Ticket not found");
+        }
+    }
+
+    function tagsFor(id) {
+        return db.prepare("SELECT tag FROM ticket_tags WHERE ticketId = ? ORDER BY tag").all(id).map(({ tag }) => tag);
+    }
+
+    api.get("/tickets/:id/tags", (request, response) => {
+        const id = readId(request.params, "id");
+        requireTicket(id);
+        response.json({ ticketId: id, tags: tagsFor(id) });
+    });
+
+    api.put("/tickets/:id/tags", (request, response) => {
+        const id = readId(request.params, "id");
+        requireTicket(id);
+        const rawTags = request.body?.tags;
+        if (!Array.isArray(rawTags)) {
+            throw badRequest("tags must be a list");
+        }
+        const tags = [...new Set(rawTags.map((value) => {
+            const tag = readText({ tag: value }, "tag");
+            return tag.toLowerCase();
+        }))].sort((left, right) => left.localeCompare(right));
+        if (tags.length > 5) {
+            throw badRequest("Use at most 5 tags");
+        }
+        db.prepare("DELETE FROM ticket_tags WHERE ticketId = ?").run(id);
+        const insert = db.prepare("INSERT INTO ticket_tags (ticketId, tag) VALUES (?, ?)");
+        for (const tag of tags) insert.run(id, tag);
+        response.json({ ticketId: id, tags });
+    });
+}
