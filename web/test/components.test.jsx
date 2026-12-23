@@ -2,6 +2,8 @@ import { deferred } from "./support.jsx";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ActionButton from "../src/components/ActionButton.jsx";
+import Form from "../src/components/Form.jsx";
+import Field from "../src/components/Field.jsx";
 import BarChart from "../src/components/BarChart.jsx";
 import DataTable from "../src/components/DataTable.jsx";
 import Notice from "../src/components/Notice.jsx";
@@ -69,6 +71,14 @@ describe("ActionButton", () => {
 
         await act(async () => reply.resolve());
         expect(screen.getByRole("button", { name: "Archive Blue mug" })).toBeEnabled();
+    });
+
+    it("submits a shared Form when used as its submit control", async () => {
+        const onSubmit = vi.fn(async () => {});
+        render(<Form initialValues={{ name: "" }} submitLabel="Save" onSubmit={onSubmit}><Field label="Name" name="name" /></Form>);
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Mira" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Mira" }));
     });
 
     it("hands a failure to onError", async () => {

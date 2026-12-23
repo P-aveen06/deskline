@@ -1,9 +1,11 @@
 import { useState } from "react";
 
-export default function ActionButton({ children, variant = "secondary", onClick, onError, disabled = false }) {
+export default function ActionButton({ children, variant = "secondary", onClick, onError, disabled = false, type = "button" }) {
     const [pending, setPending] = useState(false);
 
-    async function handleClick() {
+    async function handleClick(event) {
+        if (type === "submit") return;
+        event.preventDefault();
         setPending(true);
         try {
             await onClick();
@@ -15,7 +17,7 @@ export default function ActionButton({ children, variant = "secondary", onClick,
     }
 
     return (
-        <button type="button" className={`button ${variant}`} disabled={pending || disabled} onClick={handleClick}>
+        <button type={type} className={`button ${variant}`} disabled={pending || disabled} onClick={handleClick}>
             {children}
         </button>
     );

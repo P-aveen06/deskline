@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FormContext } from "./form-context.js";
 import Notice from "./Notice.jsx";
+import ActionButton from "./ActionButton.jsx";
 
 export default function Form({ initialValues, children, submitLabel, onSubmit, onCancel }) {
     const [values, setValues] = useState(initialValues);
@@ -32,9 +33,9 @@ export default function Form({ initialValues, children, submitLabel, onSubmit, o
             </FormContext.Provider>
             <Notice>{error}</Notice>
             <div className="form-actions">
-                <button type="submit" className="button primary" disabled={sending}>
+                <ActionButton type="submit" variant="primary" disabled={sending}>
                     {submitLabel}
-                </button>
+                </ActionButton>
                 {onCancel ? (
                     <button type="button" className="button secondary" onClick={onCancel}>
                         Cancel
