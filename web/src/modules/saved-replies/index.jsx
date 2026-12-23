@@ -15,6 +15,10 @@ function SavedReplyDetailPage() {
     const [result, setResult] = useState(null);
 
     async function fillReply(values) {
+        if (!values.name) {
+            setResult({ text: reply.text, missing: ["name"] });
+            return;
+        }
         const filled = await request("POST", `/saved-replies/${id}/fill`, { values: { name: values.name } });
         setResult(filled);
     }

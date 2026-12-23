@@ -62,12 +62,14 @@ describe("Saved replies module", () => {
         expect(request).toHaveBeenLastCalledWith("POST", "/saved-replies/1/fill", { values: { name: "Dev" } });
 
         cleanup();
-        request.mockReset().mockResolvedValueOnce([reply]).mockResolvedValueOnce({ text: reply.text, missing: ["name"] });
+        request.mockReset().mockResolvedValueOnce([reply]);
         renderApp("/saved-replies/1", { modules: [savedRepliesModule] });
         await screen.findByRole("heading", { name: reply.title });
         fireEvent.click(screen.getByRole("button", { name: "Fill in reply" }));
         expect(await screen.findByText(reply.text)).toBeInTheDocument();
         expect(screen.getByText("Still missing: name")).toBeInTheDocument();
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(request).not.toHaveBeenCalledWith("POST", "/saved-replies/1/fill", expect.anything());
     });
 
     it("shows a rejected fill request and keeps the entered name", async () => {
