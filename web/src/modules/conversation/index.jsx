@@ -35,10 +35,8 @@ function ConversationPage() {
 
     if (ticketLoading) return <p>Loading ticket…</p>;
     if (!ticket) return <Notice>{ticketError?.message}</Notice>;
-    const orderedReplies = [...(refreshedReplies ?? replies)].sort((first, second) => {
-        if (typeof first.id === "number" && typeof second.id === "number") return first.id - second.id;
-        return String(first.id).localeCompare(String(second.id));
-    });
+    // The API returns replies newest first; IDs are opaque and do not encode chronology.
+    const orderedReplies = [...(refreshedReplies ?? replies)].reverse();
     const columns = [{ header: "Reply", render: (reply) => `${reply.text} — ${reply.author}` }];
     return (
         <section>

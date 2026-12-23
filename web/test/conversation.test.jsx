@@ -42,7 +42,7 @@ describe("Conversations module", () => {
             .mockResolvedValueOnce(reply("First"))
             .mockResolvedValueOnce([reply("First")])
             .mockResolvedValueOnce(reply("Second", "requester"))
-            .mockResolvedValueOnce([reply("First"), reply("Second", "requester")]);
+            .mockResolvedValueOnce([reply("Second", "requester"), reply("First")]);
         renderApp("/conversations/1", { modules: [conversationModule] });
         await screen.findByText("Nothing said yet");
         fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "First" } });
@@ -70,7 +70,7 @@ describe("Conversations module", () => {
                 return saved;
             }
             if (path === "/tickets/1") return ticket;
-            if (path === "/tickets/1/replies") return [...savedReplies];
+            if (path === "/tickets/1/replies") return [...savedReplies].reverse();
             return [];
         });
         const view = renderApp("/conversations/1", { modules: [conversationModule] });
@@ -97,7 +97,8 @@ describe("Conversations module", () => {
         const savedReplies = [];
         request.mockImplementation(async (method, path, body) => {
             if (method === "POST") {
-                const saved = { ...reply(body.text, body.author), id: `reply-${savedReplies.length + 1}` };
+                const id = savedReplies.length === 0 ? "z-first" : "a-second";
+                const saved = { ...reply(body.text, body.author), id };
                 savedReplies.unshift(saved);
                 return saved;
             }
