@@ -58,6 +58,57 @@ describe("Response targets", () => {
         await waitFor(() => expect(request).toHaveBeenCalledWith("PUT", "/targets/high", { hours: 1 }));
     });
 
+    it("calculates and replaces due time results, then clears the result on validation errors", async () => {
+        request.mockResolvedValueOnce(targets)
+            .mockResolvedValueOnce({ dueOn: "2027-01-04", dueAt: "14:00" })
+            .mockResolvedValueOnce({ dueOn: "2027-01-04", dueAt: "15:00" })
+            .mockRejectedValueOnce(new Error("date is required"));
+        renderApp("/targets", { modules: [targetsModule] });
+        const calc = await screen.findByRole("button", { name: "Show due time" });
+        const calculator = calc.closest("form");
+        expect(screen.getByLabelText("Asked on")).toBeInTheDocument();
+        expect(screen.getByLabelText("Asked at")).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "Normal" })).toBeChecked();
+        for (const priority of ["Urgent", "High", "Low"]) expect(screen.getByRole("radio", { name: priority })).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Asked on"), { target: { value: "2027-01-04" } });
+        fireEvent.change(screen.getByLabelText("Asked at"), { target: { value: "10:00" } });
+        fireEvent.click(screen.getByRole("radio", { name: "High" }));
+        fireEvent.click(calc);
+        expect(await screen.findByText("Answer by 2027-01-04 14:00")).toBeInTheDocument();
+        expect(request).toHaveBeenLastCalledWith("GET", "/targets/due?priority=high&date=2027-01-04&time=10%3A00");
+        fireEvent.change(screen.getByLabelText("Asked at"), { target: { value: "11:00" } });
+        fireEvent.click(calc);
+        expect(await screen.findByText("Answer by 2027-01-04 15:00")).toBeInTheDocument();
+        expect(screen.queryByText("Answer by 2027-01-04 14:00")).not.toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Asked on"), { target: { value: "" } });
+        fireEvent.click(calc);
+        expect(await screen.findByRole("alert")).toHaveTextContent("date is required");
+        expect(screen.queryByText("Answer by 2027-01-04 15:00")).not.toBeInTheDocument();
+        expect(calculator).toBeInTheDocument();
+    });
+
+    it("shows working-hours due time and retains calculator values after a rejected request", async () => {
+        request.mockResolvedValueOnce(targets)
+            .mockResolvedValueOnce({ dueOn: "2027-01-18", dueAt: "12:00" })
+            .mockRejectedValueOnce(new Error("due calculation failed"));
+        renderApp("/targets", { modules: [targetsModule] });
+        await screen.findByRole("button", { name: "Show due time" });
+        fireEvent.change(screen.getByLabelText("Asked on"), { target: { value: "2027-01-15" } });
+        fireEvent.change(screen.getByLabelText("Asked at"), { target: { value: "16:00" } });
+        fireEvent.click(screen.getByRole("radio", { name: "High" }));
+        fireEvent.click(screen.getByRole("button", { name: "Show due time" }));
+        expect(await screen.findByText("Answer by 2027-01-18 12:00")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Asked on"), { target: { value: "2027-01-15" } });
+        fireEvent.change(screen.getByLabelText("Asked at"), { target: { value: "15:00" } });
+        fireEvent.click(screen.getByRole("radio", { name: "High" }));
+        fireEvent.click(screen.getByRole("button", { name: "Show due time" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("due calculation failed");
+        expect(screen.getByLabelText("Asked on")).toHaveValue("2027-01-15");
+        expect(screen.getByLabelText("Asked at")).toHaveValue("15:00");
+        expect(screen.getByRole("radio", { name: "High" })).toBeChecked();
+        expect(screen.queryByText("Answer by 2027-01-18 12:00")).not.toBeInTheDocument();
+    });
+
     it("shows a rejected initial request", async () => {
         request.mockRejectedValueOnce(new Error("targets load failed"));
         renderApp("/targets", { modules: [targetsModule] });

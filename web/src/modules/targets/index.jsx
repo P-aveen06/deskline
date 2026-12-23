@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLoad } from "../../hooks/use-load.js";
 import { request } from "../../api.js";
+import ChoiceField from "../../components/ChoiceField.jsx";
 import DataTable from "../../components/DataTable.jsx";
 import Field from "../../components/Field.jsx";
 import Form from "../../components/Form.jsx";
@@ -11,6 +12,14 @@ const labels = { urgent: "Urgent", high: "High", normal: "Normal", low: "Low" };
 function TargetsPage() {
     const { data: targets, error, loading, reload } = useLoad(() => request("GET", "/targets"), []);
     const [saved, setSaved] = useState(false);
+    const [due, setDue] = useState(null);
+
+    async function calculate(values) {
+        setDue(null);
+        const query = new URLSearchParams({ priority: values.priority, date: values.date, time: values.time });
+        const result = await request("GET", `/targets/due?${query}`);
+        setDue(`Answer by ${result.dueOn} ${result.dueAt}`);
+    }
 
     async function save(values) {
         setSaved(false);
@@ -43,6 +52,12 @@ function TargetsPage() {
                 </Form>
             ) : null}
             <Notice>{saved ? "Saved" : null}</Notice>
+            <Form initialValues={{ date: "", time: "", priority: "normal" }} submitLabel="Show due time" onSubmit={calculate}>
+                <Field label="Asked on" name="date" type="date" />
+                <Field label="Asked at" name="time" type="time" />
+                <ChoiceField label="Priority" name="priority" choices={Object.entries(labels).map(([value, label]) => ({ value, label }))} />
+                <Notice>{due}</Notice>
+            </Form>
         </section>
     );
 }
