@@ -53,8 +53,8 @@ h1 {
 
 .site-header nav {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.125rem;
-    overflow-x: auto;
 }
 
 .site-header nav a {
@@ -71,6 +71,7 @@ h1 {
 .menu-group {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     gap: 0.125rem;
 }
 
