@@ -1,5 +1,6 @@
-import { BrowserRouter, Link, NavLink, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes } from "react-router";
 import { appName } from "./app-info.js";
+import SideMenu from "./components/SideMenu.jsx";
 import Home from "./pages/Home.jsx";
 import NotFound from "./pages/NotFound.jsx";
 
@@ -15,18 +16,7 @@ export default function App({ modules = featureModules }) {
         <BrowserRouter>
             <title>{appName}</title>
             <div className="app">
-                <header className="site-header">
-                    <Link className="brand" to="/">
-                        {appName}
-                    </Link>
-                    <nav aria-label="Main">
-                        {menu.map((entry) => (
-                            <NavLink key={entry.to} to={entry.to}>
-                                {entry.label}
-                            </NavLink>
-                        ))}
-                    </nav>
-                </header>
+                <SideMenu menu={menu} />
                 <main>
                     <Routes>
                         <Route path="/" element={<Home menu={menu} />} />
