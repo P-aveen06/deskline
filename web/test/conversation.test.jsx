@@ -20,9 +20,10 @@ describe("Conversations module", () => {
         renderApp("/conversations", { modules: [conversationModule] });
         expect(await screen.findByText("No tickets yet")).toBeInTheDocument();
         request.mockResolvedValueOnce([ticket, { ...ticket, id: 2, subject: "Other" }]);
-        renderApp("/conversations", { modules: [conversationModule] });
+        const populatedView = renderApp("/conversations", { modules: [conversationModule] });
         expect(await screen.findByRole("link", { name: "Reply" })).toHaveAttribute("href", "/conversations/1");
         expect(screen.getByRole("link", { name: "Other" })).toHaveAttribute("href", "/conversations/2");
+        populatedView.unmount();
     });
 
     it("shows ticket subject, empty state, and agent-default reply controls", async () => {
@@ -56,6 +57,40 @@ describe("Conversations module", () => {
         expect([...within(table).getAllByRole("row").slice(1)].map((row) => row.textContent)).toEqual(["First — agent", "Second — requester"]);
         expect(request).toHaveBeenCalledWith("POST", "/tickets/1/replies", { text: "First", author: "agent" });
         expect(request).toHaveBeenCalledWith("POST", "/tickets/1/replies", { text: "Second", author: "requester" });
+        expect(request).toHaveBeenCalledWith("GET", "/tickets/1/replies");
+    });
+
+    it("persists successful replies across reloads in oldest-first order", async () => {
+        const savedReplies = [];
+        request.mockImplementation(async (method, path, body) => {
+            if (method === "POST") {
+                const saved = reply(body.text, body.author);
+                saved.id = savedReplies.length + 1;
+                savedReplies.push(saved);
+                return saved;
+            }
+            if (path === "/tickets/1") return ticket;
+            if (path === "/tickets/1/replies") return [...savedReplies];
+            return [];
+        });
+        const view = renderApp("/conversations/1", { modules: [conversationModule] });
+        await screen.findByText("Nothing said yet");
+        fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "First" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        expect(await screen.findByText("First — agent")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "Second" } });
+        fireEvent.click(screen.getByRole("radio", { name: "As requester" }));
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        expect(await screen.findByText("Second — requester")).toBeInTheDocument();
+        view.unmount();
+
+        renderApp("/conversations/1", { modules: [conversationModule] });
+        const table = await screen.findByRole("table");
+        await waitFor(() => expect(within(table).getByText("Second — requester")).toBeInTheDocument());
+        expect([...within(table).getAllByRole("row").slice(1)].map((row) => row.textContent)).toEqual([
+            "First — agent",
+            "Second — requester",
+        ]);
     });
 
     it("shows empty-text validation from API", async () => {
