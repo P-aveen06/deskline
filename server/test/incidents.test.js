@@ -47,3 +47,36 @@ test("incidents can be retrieved and missing incidents return 404", async (t) =>
     assert.deepEqual(await request("GET", `/api/incidents/${created.body.id}`), { status: 200, body: created.body });
     assert.deepEqual(await request("GET", "/api/incidents/999"), { status: 404, body: { error: "Incident not found" } });
 });
+
+test("incident updates validate, update status, and list newest first", async (t) => {
+    const request = await startApp(t);
+    const incident = await create(request);
+    const path = `/api/incidents/${incident.body.id}/updates`;
+    assert.deepEqual(await request("GET", path), { status: 200, body: [] });
+    assert.deepEqual(await request("POST", path, { status: "degraded", text: "Invalid" }), { status: 400, body: { error: "status must be one of investigating, monitoring, resolved" } });
+    assert.deepEqual(await request("POST", path, { status: "monitoring", text: " " }), { status: 400, body: { error: "text is required" } });
+    const first = await request("POST", path, { status: "monitoring", text: "A fix is in place" });
+    assert.deepEqual(first, { status: 201, body: { id: 1, status: "monitoring", text: "A fix is in place" } });
+    assert.equal((await request("GET", `/api/incidents/${incident.body.id}`)).body.status, "monitoring");
+    await request("POST", path, { status: "investigating", text: "Investigating" });
+    assert.deepEqual((await request("GET", path)).body.map(({ status }) => status), ["investigating", "monitoring"]);
+    await request("POST", path, { status: "resolved", text: "Resolved" });
+    assert.deepEqual(await request("POST", path, { status: "monitoring", text: "Follow-up" }), { status: 409, body: { error: "Incident is already resolved" } });
+});
+
+test("update routes reject missing incidents and service status counts unresolved incidents", async (t) => {
+    const request = await startApp(t);
+    const missing = "/api/incidents/9000/updates";
+    assert.deepEqual(await request("GET", missing), { status: 404, body: { error: "Incident not found" } });
+    assert.deepEqual(await request("POST", missing, { status: "investigating", text: "Update" }), { status: 404, body: { error: "Incident not found" } });
+    const status = async () => (await request("GET", "/api/service-status")).body;
+    assert.deepEqual(await status(), { status: "all good", openCount: 0 });
+    const minor = await create(request);
+    assert.deepEqual(await status(), { status: "minor problems", openCount: 1 });
+    const major = await create(request, { impact: "major" });
+    assert.deepEqual(await status(), { status: "major problems", openCount: 2 });
+    await request("POST", `/api/incidents/${major.body.id}/updates`, { status: "resolved", text: "Resolved" });
+    assert.deepEqual(await status(), { status: "minor problems", openCount: 1 });
+    await request("POST", `/api/incidents/${minor.body.id}/updates`, { status: "resolved", text: "Resolved" });
+    assert.deepEqual(await status(), { status: "all good", openCount: 0 });
+});
