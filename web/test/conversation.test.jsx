@@ -1,0 +1,88 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import conversationModule from "../src/modules/conversation/index.jsx";
+import { request } from "../src/api.js";
+import { renderApp } from "./support.jsx";
+
+vi.mock("../src/api.js", () => ({ request: vi.fn() }));
+const ticket = { id: 1, subject: "Reply", requester: "Requester", openedOn: "2027-01-04" };
+const reply = (text, author = "agent") => ({ id: text, ticketId: 1, text, author });
+beforeEach(() => request.mockReset());
+
+describe("Conversations module", () => {
+    it("exports the order-15 menu entry and both routes", () => {
+        expect(conversationModule.menu).toEqual({ label: "Conversations", to: "/conversations", order: 15 });
+        expect(conversationModule.routes.map(({ path }) => path)).toEqual(["/conversations", "/conversations/:id"]);
+    });
+
+    it("shows empty and populated ticket lists with conversation links", async () => {
+        request.mockResolvedValueOnce([]);
+        renderApp("/conversations", { modules: [conversationModule] });
+        expect(await screen.findByText("No tickets yet")).toBeInTheDocument();
+        request.mockResolvedValueOnce([ticket, { ...ticket, id: 2, subject: "Other" }]);
+        renderApp("/conversations", { modules: [conversationModule] });
+        expect(await screen.findByRole("link", { name: "Reply" })).toHaveAttribute("href", "/conversations/1");
+        expect(screen.getByRole("link", { name: "Other" })).toHaveAttribute("href", "/conversations/2");
+    });
+
+    it("shows ticket subject, empty state, and agent-default reply controls", async () => {
+        request.mockResolvedValueOnce(ticket).mockResolvedValueOnce([]);
+        renderApp("/conversations/1", { modules: [conversationModule] });
+        expect(await screen.findByRole("heading", { name: "Reply" })).toBeInTheDocument();
+        expect(await screen.findByText("Nothing said yet")).toBeInTheDocument();
+        expect(screen.getByLabelText("Reply")).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "As agent" })).toBeChecked();
+        expect(screen.getByRole("radio", { name: "As requester" })).not.toBeChecked();
+        expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+    });
+
+    it("submits both authors, reloads replies oldest first, and resets after success", async () => {
+        request.mockResolvedValueOnce(ticket).mockResolvedValueOnce([])
+            .mockResolvedValueOnce(reply("First"))
+            .mockResolvedValueOnce([reply("First")])
+            .mockResolvedValueOnce(reply("Second", "requester"))
+            .mockResolvedValueOnce([reply("First"), reply("Second", "requester")]);
+        renderApp("/conversations/1", { modules: [conversationModule] });
+        await screen.findByText("Nothing said yet");
+        fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "First" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        expect(await screen.findByText("First — agent")).toBeInTheDocument();
+        expect(screen.getByLabelText("Reply")).toHaveValue("");
+        fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "Second" } });
+        fireEvent.click(screen.getByRole("radio", { name: "As requester" }));
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        const table = await screen.findByRole("table");
+        await waitFor(() => expect(within(table).getByText("Second — requester")).toBeInTheDocument());
+        expect([...within(table).getAllByRole("row").slice(1)].map((row) => row.textContent)).toEqual(["First — agent", "Second — requester"]);
+        expect(request).toHaveBeenCalledWith("POST", "/tickets/1/replies", { text: "First", author: "agent" });
+        expect(request).toHaveBeenCalledWith("POST", "/tickets/1/replies", { text: "Second", author: "requester" });
+    });
+
+    it("shows empty-text validation from API", async () => {
+        request.mockResolvedValueOnce(ticket).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("text is required"));
+        renderApp("/conversations/1", { modules: [conversationModule] });
+        await screen.findByText("Nothing said yet");
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("text is required");
+    });
+
+    it("shows rejected reply errors and retains the typed reply", async () => {
+        request.mockResolvedValueOnce(ticket).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("reply failed"));
+        renderApp("/conversations/1", { modules: [conversationModule] });
+        await screen.findByText("Nothing said yet");
+        fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "Keep this" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("reply failed");
+        expect(screen.getByLabelText("Reply")).toHaveValue("Keep this");
+    });
+
+    it.each([
+        ["ticket list", "/conversations", [new Error("list failed")], "list failed"],
+        ["ticket detail", "/conversations/1", [new Error("detail failed"), []], "detail failed"],
+        ["reply list", "/conversations/1", [ticket, new Error("replies failed")], "replies failed"],
+    ])("shows rejected %s request errors", async (_kind, path, results, message) => {
+        for (const result of results) result instanceof Error ? request.mockRejectedValueOnce(result) : request.mockResolvedValueOnce(result);
+        renderApp(path, { modules: [conversationModule] });
+        expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    });
+});
