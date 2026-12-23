@@ -51,6 +51,46 @@ test("GET /api/reports/tickets rounds average resolution days and returns null w
     });
 });
 
+test("GET /api/reports/days returns inclusive ordered counts and zero days", async (t) => {
+    const request = await startApp(t);
+    const ticket = await create(request, "2027-01-04");
+    await solve(request, ticket, "2027-01-06");
+    await create(request, "2027-01-06");
+    assert.deepEqual((await request("GET", "/api/reports/days?from=2027-01-04&to=2027-01-06")).body, [
+        { date: "2027-01-04", openedCount: 1, solvedCount: 0 },
+        { date: "2027-01-05", openedCount: 0, solvedCount: 0 },
+        { date: "2027-01-06", openedCount: 1, solvedCount: 1 },
+    ]);
+});
+
+test("GET /api/reports/days crosses month boundaries and enforces 92 days inclusively", async (t) => {
+    const request = await startApp(t);
+    const result = await request("GET", "/api/reports/days?from=2027-01-30&to=2027-02-02");
+    assert.deepEqual(result.body.map(({ date }) => date), ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02"]);
+    assert.deepEqual(await request("GET", "/api/reports/days?from=2027-01-01&to=2027-04-02").then(({ status, body }) => ({ status, length: body.length })), { status: 200, length: 92 });
+    assert.deepEqual(await request("GET", "/api/reports/days?from=2027-01-01&to=2027-04-03"), {
+        status: 400, body: { error: "Choose at most 92 days" },
+    });
+});
+
+test("GET /api/reports/days validates required, invalid, and reversed dates", async (t) => {
+    const request = await startApp(t);
+    assert.deepEqual(await request("GET", "/api/reports/days?to=2027-01-06"), {
+        status: 400, body: { error: "from is required" },
+    });
+    for (const path of [
+        "/api/reports/days?from=2027-02-30&to=2027-03-01",
+        "/api/reports/days?from=2027-01-01&to=2027-02-30",
+    ]) {
+        const result = await request("GET", path);
+        assert.equal(result.status, 400);
+        assert.equal(typeof result.body.error, "string");
+    }
+    assert.deepEqual(await request("GET", "/api/reports/days?from=2027-01-06&to=2027-01-04"), {
+        status: 400, body: { error: "from must not be after to" },
+    });
+});
+
 test("GET /api/reports/tickets validates required, invalid, and reversed dates", async (t) => {
     const request = await startApp(t);
     assert.deepEqual(await request("GET", "/api/reports/tickets?to=2027-01-31"), {
