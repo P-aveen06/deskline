@@ -29,7 +29,7 @@ function enterReport(title = "Email is slow", impact) {
 describe("Incidents module", () => {
     it("exports and navigates to the ordered status page", () => {
         expect(incidentsModule.menu).toEqual({ label: "Service status", to: "/status", order: 60 });
-        expect(incidentsModule.routes.map(({ path }) => path)).toEqual(["/status"]);
+        expect(incidentsModule.routes.map(({ path }) => path)).toEqual(["/status", "/status/:id"]);
         setup();
         fireEvent.click(screen.getByRole("link", { name: "Service status" }));
         expect(screen.getByRole("heading", { name: "Service status" })).toBeInTheDocument();
@@ -118,4 +118,66 @@ describe("Incidents module", () => {
         expect(screen.getByLabelText("Start time")).toHaveValue("09:30");
         expect(screen.getByRole("radio", { name: "Major" })).toBeChecked();
     });
+
+    it("links incidents to a detail page and posts updates newest first", async () => {
+        let status = "investigating";
+        let updates = [];
+        const incident = { id: 1, title: "Gateway response delays", status };
+        request.mockImplementation((method, path, body) => {
+            if (path === "/incidents" && method === "GET") return Promise.resolve([incident]);
+            if (path === "/incidents/1") return Promise.resolve({ ...incident, status });
+            if (path === "/incidents/1/updates" && method === "GET") return Promise.resolve(updates);
+            if (path === "/incidents/1/updates" && method === "POST") {
+                status = body.status;
+                updates = [{ id: updates.length + 1, ...body }, ...updates];
+                return Promise.resolve({});
+            }
+            return Promise.resolve({ status: "all good" });
+        });
+        renderApp("/status", { modules: [incidentsModule] });
+        fireEvent.click(await screen.findByRole("link", { name: "Gateway response delays" }));
+        expect(await screen.findByText("Status: investigating")).toBeInTheDocument();
+        expect(screen.getByText("No updates yet")).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "Monitoring" })).toBeChecked();
+        for (const name of ["Investigating", "Monitoring", "Resolved"]) expect(screen.getByRole("radio", { name })).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Update text"), { target: { value: "Earlier investigation" } });
+        fireEvent.click(screen.getByRole("radio", { name: "Investigating" }));
+        fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+        expect(await screen.findByText("Earlier investigation")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Update text"), { target: { value: "A fix is in place" } });
+        fireEvent.click(screen.getByRole("radio", { name: "Monitoring" }));
+        fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+        expect(await screen.findByText("A fix is in place")).toBeInTheDocument();
+        expect(screen.getByText("Status: monitoring")).toBeInTheDocument();
+        expect(screen.getAllByRole("row")[1]).toHaveTextContent("A fix is in place");
+        expect(screen.getAllByRole("row")[2]).toHaveTextContent("Earlier investigation");
+    });
+
+    it("removes the update form when resolved", async () => {
+        request.mockImplementation((method, path) => {
+            if (path === "/incidents/2") return Promise.resolve({ id: 2, title: "Outage", status: "resolved" });
+            if (path === "/incidents/2/updates") return Promise.resolve([]);
+            return Promise.resolve([]);
+        });
+        renderApp("/status/2", { modules: [incidentsModule] });
+        expect(await screen.findByText("Status: resolved")).toBeInTheDocument();
+        expect(screen.queryByLabelText("Update text")).not.toBeInTheDocument();
+    });
+
+    it("shows update errors and retains typed values after a rejected post", async () => {
+        request.mockImplementation((method, path) => {
+            if (path === "/incidents/3") return Promise.resolve({ id: 3, title: "Outage", status: "investigating" });
+            if (path === "/incidents/3/updates" && method === "POST") return Promise.reject(new Error("update failed"));
+            return Promise.resolve([]);
+        });
+        renderApp("/status/3", { modules: [incidentsModule] });
+        await screen.findByText("Status: investigating");
+        fireEvent.change(screen.getByLabelText("Update text"), { target: { value: "Still investigating" } });
+        fireEvent.click(screen.getByRole("radio", { name: "Resolved" }));
+        fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("update failed");
+        expect(screen.getByLabelText("Update text")).toHaveValue("Still investigating");
+        expect(screen.getByRole("radio", { name: "Resolved" })).toBeChecked();
+    });
+
 });
