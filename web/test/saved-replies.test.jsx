@@ -6,7 +6,7 @@ import { renderApp } from "./support.jsx";
 
 vi.mock("../src/api.js", () => ({ request: vi.fn() }));
 
-const reply = { id: 1, title: "Password reset", text: "We sent you a link." };
+const reply = { id: 1, title: "Password reset", text: "Hi {name}, we sent you a link." };
 beforeEach(() => request.mockReset());
 
 describe("Saved replies module", () => {
@@ -51,13 +51,13 @@ describe("Saved replies module", () => {
     });
 
     it("fills a saved reply and reports missing names", async () => {
-        request.mockResolvedValueOnce([reply]).mockResolvedValueOnce({ text: "Hi Dev", missing: [] });
+        request.mockResolvedValueOnce([reply]).mockResolvedValueOnce({ text: "Hi Dev, we sent you a link.", missing: [] });
         renderApp("/saved-replies/1", { modules: [savedRepliesModule] });
         expect(await screen.findByRole("heading", { name: reply.title })).toBeInTheDocument();
         expect(screen.getByLabelText("Name")).toBeInTheDocument();
         fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Dev" } });
         fireEvent.click(screen.getByRole("button", { name: "Fill in reply" }));
-        expect(await screen.findByText("Hi Dev")).toBeInTheDocument();
+        expect(await screen.findByText("Hi Dev, we sent you a link.")).toBeInTheDocument();
         expect(screen.queryByText("Still missing: name")).not.toBeInTheDocument();
         expect(request).toHaveBeenLastCalledWith("POST", "/saved-replies/1/fill", { values: { name: "Dev" } });
 
