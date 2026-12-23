@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
 import { request } from "../../api.js";
 import ChoiceField from "../../components/ChoiceField.jsx";
 import DataTable from "../../components/DataTable.jsx";
@@ -53,7 +54,7 @@ function IncidentsPage() {
             </Form>
             <Notice>{incidentsError?.message}</Notice>
             <DataTable columns={[
-                { header: "Incident", render: (incident) => incident.title },
+                { header: "Incident", render: (incident) => <Link to={`/status/${incident.id}`}>{incident.title}</Link> },
                 { header: "Impact", render: (incident) => incident.impact },
                 { header: "Status", render: (incident) => incident.status },
                 { header: "Started", render: (incident) => `${incident.startedOn} ${incident.startedAt}` },
@@ -62,7 +63,59 @@ function IncidentsPage() {
     );
 }
 
+function IncidentDetailPage() {
+    const { id } = useParams();
+    const [incident, setIncident] = useState(null);
+    const [updates, setUpdates] = useState([]);
+    const [error, setError] = useState(null);
+
+    const reload = useCallback(async () => {
+        try {
+            const [nextIncident, nextUpdates] = await Promise.all([
+                request("GET", `/incidents/${id}`),
+                request("GET", `/incidents/${id}/updates`),
+            ]);
+            setIncident(nextIncident);
+            setUpdates([...nextUpdates].sort((a, b) => b.id - a.id));
+            setError(null);
+        } catch (failure) {
+            setError(failure);
+        }
+    }, [id]);
+    useEffect(() => { Promise.resolve().then(reload).catch((failure) => setError(failure)); }, [reload]);
+
+    async function postUpdate({ text, status }) {
+        await request("POST", `/incidents/${id}/updates`, { text, status });
+        await reload();
+    }
+
+    return (
+        <section>
+            <h1>{incident?.title ?? "Incident"}</h1>
+            <p>Status: {incident?.status}</p>
+            <Notice>{error?.message}</Notice>
+            <DataTable columns={[
+                { header: "Update", render: (update) => update.text },
+                { header: "Status", render: (update) => update.status },
+            ]} rows={updates} emptyText="No updates yet" />
+            {incident && incident.status !== "resolved" ? (
+                <Form initialValues={{ text: "", status: "monitoring" }} submitLabel="Post update" onSubmit={postUpdate}>
+                    <Field label="Update text" name="text" />
+                    <ChoiceField label="Status" name="status" choices={[
+                        { value: "investigating", label: "Investigating" },
+                        { value: "monitoring", label: "Monitoring" },
+                        { value: "resolved", label: "Resolved" },
+                    ]} />
+                </Form>
+            ) : null}
+        </section>
+    );
+}
+
 export default {
     menu: { label: "Service status", to: "/status", order: 60 },
-    routes: [{ path: "/status", element: <IncidentsPage /> }],
+    routes: [
+        { path: "/status", element: <IncidentsPage /> },
+        { path: "/status/:id", element: <IncidentDetailPage /> },
+    ],
 };
