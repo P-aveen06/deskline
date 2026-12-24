@@ -81,6 +81,50 @@ describe("Tickets module", () => {
         expect(screen.getByText("No other tickets")).toBeInTheDocument();
     });
 
+    it("renders ticket history sentences chronologically beneath the conversation", async () => {
+        const history = [
+            { id: 1, kind: "opened", requester: "Dev Shah" },
+            { id: 2, kind: "status", from: "open", to: "pending" },
+            { id: 3, kind: "priority", from: "low", to: "high" },
+            { id: 4, kind: "subject", from: "Printer" },
+            { id: 5, kind: "requester", from: "Dev", to: "Dev Shah" },
+            { id: 6, kind: "description" },
+            { id: 7, kind: "tags", tags: ["billing", "printer"] },
+            { id: 8, kind: "tags", tags: [] },
+            { id: 9, kind: "agent", to: "Ana Cruz" },
+            { id: 10, kind: "agent", from: "Nour Haddad", to: "Ana Cruz" },
+            { id: 11, kind: "agent", from: "Ana Cruz", to: null },
+        ];
+        request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve({ ...details, history, conversation: [{ id: 12, kind: "reply", author: "Support", text: "Conversation reply" }] }) : Promise.reject(new Error("Unexpected request")));
+        renderApp("/tickets/1", { modules: [ticketsModule] });
+        const section = await screen.findByRole("heading", { name: "What happened" }).then((heading) => heading.closest("section"));
+        expect([...section.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
+            "Dev Shah opened this ticket",
+            "Status changed from Open to Waiting for a reply",
+            "Priority changed from low to high",
+            'Subject changed, it was "Printer"',
+            "Requester changed from Dev to Dev Shah",
+            "Description changed",
+            "Tags changed to billing, printer",
+            "Tags removed",
+            "Assigned to Ana Cruz",
+            "Handed from Nour Haddad to Ana Cruz",
+            "Ana Cruz no longer has this ticket",
+        ]);
+        const columns = document.querySelector(".ticket-columns");
+        expect(columns.firstElementChild.querySelector(".message")).toHaveTextContent("Display remains blank");
+        expect(columns.firstElementChild.querySelector(".history")).toBe(section);
+        expect(columns.lastElementChild).toHaveClass("ticket-side");
+        expect(columns.firstElementChild.querySelector(".message").compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("renders no history section for an empty history", async () => {
+        request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve({ ...details, history: [] }) : Promise.reject(new Error("Unexpected request")));
+        renderApp("/tickets/1", { modules: [ticketsModule] });
+        await screen.findByText(ticket.subject);
+        expect(screen.queryByRole("heading", { name: "What happened" })).not.toBeInTheDocument();
+    });
+
     it("shows no description without an error notice and uses today's date", async () => {
         const noDescription = { ...details, ticket: { ...ticket, description: "" }, tags: [], otherTickets: [{ id: 2, subject: "Scanner is slow", status: "pending" }] };
         request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve(noDescription) : Promise.reject(new Error("Unexpected request")));
