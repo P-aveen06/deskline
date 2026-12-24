@@ -399,7 +399,33 @@ tbody tr:last-child td {
     background: var(--accent);
 }
 
+.ticket-number { margin: 0; color: var(--muted); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace }
+.marks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.75rem; margin: 0.25rem 0 1rem }
+.priority { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--priority); font-weight: 600; text-transform: capitalize }
+.priority::before { width: 0.5rem; height: 0.5rem; border-radius: 2px; background: currentColor; content: "" }
+[data-priority="urgent"] { --priority: light-dark(#b3261e, #ff9d94) }
+[data-priority="high"] { --priority: light-dark(#9a5206, #f5b567) }
+[data-priority="normal"] { --priority: light-dark(#2b4fd0, #9db4ff) }
+[data-priority="low"] { --priority: light-dark(#565f75, #b3bccf) }
+.ticket-columns { display: grid; gap: 1.25rem }
+.messages { display: grid; align-content: start; gap: 0.75rem; min-width: 0 }
+.message { padding: 0.875rem 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface) }
+.message[data-kind="agent"] { border-color: transparent; background: var(--badge-bg) }
+.message[data-kind="note"] { border-color: light-dark(#eadba0, #5c4f1f); background: light-dark(#fdf5d9, #38310f) }
+.message p { margin: 0; white-space: pre-line }
+.message header { display: flex; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.25rem }
+.message span { color: var(--muted) }
+.ticket-side { padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface) }
+.ticket-side h2 { margin: 0 0 0.5rem; font-size: 1rem }
+.ticket-side dl { display: grid; grid-template-columns: auto 1fr; gap: 0.375rem 1rem; margin: 0 0 1rem }
+.ticket-side dt { color: var(--muted) }
+.ticket-side dd { margin: 0; font-weight: 600 }
+.ticket-side .form { grid-template-columns: minmax(0, 1fr); padding: 0; border: 0 }
+.ticket-side ul { display: grid; gap: 0.375rem; margin: 0; padding: 0; list-style: none }
+
 @media (min-width: 60rem) {
+    .ticket-columns { grid-template-columns: minmax(0, 1fr) 18rem; align-items: start }
+
     .app {
         display: grid;
         grid-template-columns: 13rem minmax(0, 1fr);

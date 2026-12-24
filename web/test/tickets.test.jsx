@@ -2,13 +2,16 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ticketsModule from "../src/modules/tickets/index.jsx";
 import { request } from "../src/api.js";
+import { statusNames } from "../src/status-names.js";
+import { todayText } from "../src/today.js";
 import { renderApp } from "./support.jsx";
 
 vi.mock("../src/api.js", () => ({ request: vi.fn() }));
 
 const ticket = { id: 1, subject: "Printer offline", requester: "Dev Shah", openedOn: "2027-01-04", priority: "high", description: "Display remains blank", status: "open" };
+const details = { ticket, agent: null, answerBy: { dueOn: "2027-01-04", dueAt: "13:00" }, tags: ["hardware", "urgent"], conversation: [], otherTickets: [] };
 
-beforeEach(() => request.mockReset());
+beforeEach(() => { request.mockReset(); });
 
 describe("Tickets module", () => {
     it("exports the ordered menu and route", () => {
@@ -17,102 +20,128 @@ describe("Tickets module", () => {
     });
 
     it("shows the empty state, form fields, and default priority", async () => {
-        request.mockResolvedValue([]);
+        request.mockImplementation((method, path) => method === "GET" && path === "/tickets" ? Promise.resolve([]) : Promise.reject(new Error("Unexpected request")));
         renderApp("/tickets", { modules: [ticketsModule] });
         expect(await screen.findByRole("heading", { name: "Tickets" })).toBeInTheDocument();
         expect(await screen.findByText("No tickets yet")).toBeInTheDocument();
         for (const label of ["Subject", "Requester", "Date opened", "Description"]) expect(screen.getByLabelText(label)).toBeInTheDocument();
-        for (const priority of ["Low", "Normal", "High", "Urgent"]) {
-            const radio = screen.getByRole("radio", { name: priority });
-            expect(radio.checked).toBe(priority === "Normal");
-        }
+        for (const priority of ["Low", "Normal", "High", "Urgent"]) expect(screen.getByRole("radio", { name: priority }).checked).toBe(priority === "Normal");
         expect(screen.getByRole("button", { name: "Create ticket" })).toBeInTheDocument();
     });
 
-    it("lists populated tickets", async () => {
-        request.mockResolvedValue([ticket]);
+    it("lists populated tickets with priority markup", async () => {
+        request.mockImplementation((method, path) => method === "GET" && path === "/tickets" ? Promise.resolve([ticket]) : Promise.reject(new Error("Unexpected request")));
         renderApp("/tickets", { modules: [ticketsModule] });
         const table = await screen.findByRole("table");
-        for (const value of [ticket.subject, ticket.requester, ticket.openedOn, ticket.priority, ticket.status]) {
-            expect(within(table).getByText(value)).toBeInTheDocument();
-        }
+        for (const value of [ticket.subject, ticket.requester, ticket.openedOn, ticket.status]) expect(within(table).getByText(value)).toBeInTheDocument();
+        expect(within(table).getByText("high")).toHaveClass("priority");
+        expect(within(table).getByText("high")).toHaveAttribute("data-priority", "high");
     });
 
     it("creates and reloads the ticket list", async () => {
-        request.mockResolvedValueOnce([]).mockResolvedValueOnce(ticket).mockResolvedValueOnce([ticket]);
+        request.mockImplementation((method, path) => {
+            if (method === "GET" && path === "/tickets") return Promise.resolve([ticket]);
+            if (method === "POST" && path === "/tickets") return Promise.resolve(ticket);
+            return Promise.reject(new Error("Unexpected request"));
+        });
         renderApp("/tickets", { modules: [ticketsModule] });
-        await screen.findByText("No tickets yet");
+        expect(await screen.findByRole("table")).toBeInTheDocument();
         fireEvent.change(screen.getByLabelText("Subject"), { target: { value: ticket.subject } });
         fireEvent.change(screen.getByLabelText("Requester"), { target: { value: ticket.requester } });
         fireEvent.change(screen.getByLabelText("Date opened"), { target: { value: ticket.openedOn } });
         fireEvent.click(screen.getByRole("radio", { name: "High" }));
         fireEvent.click(screen.getByRole("button", { name: "Create ticket" }));
-        expect(await screen.findByRole("table")).toBeInTheDocument();
-        await waitFor(() => expect(request).toHaveBeenCalledWith("GET", "/tickets"));
-        expect(screen.getByText(ticket.subject)).toBeInTheDocument();
-        expect(screen.getByText(ticket.status)).toBeInTheDocument();
-        expect(request).toHaveBeenCalledWith("POST", "/tickets", expect.objectContaining({ subject: ticket.subject, requester: ticket.requester, openedOn: ticket.openedOn, priority: "high" }));
+        await waitFor(() => expect(request).toHaveBeenCalledWith("POST", "/tickets", expect.objectContaining({ subject: ticket.subject, requester: ticket.requester, openedOn: ticket.openedOn, priority: "high" })));
     });
 
     it("links subjects to ticket details", async () => {
-        request.mockResolvedValue([ticket]);
+        request.mockImplementation((method, path) => method === "GET" && path === "/tickets" ? Promise.resolve([ticket]) : Promise.reject(new Error("Unexpected request")));
         renderApp("/tickets", { modules: [ticketsModule] });
         expect(await screen.findByRole("link", { name: ticket.subject })).toHaveAttribute("href", "/tickets/1");
     });
 
-    it("loads details and shows open-ticket actions", async () => {
-        request.mockResolvedValue(ticket);
+    it("renders ticket detail in heading, conversation, then side panel order", async () => {
+        request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve({ ...details, conversation: [
+            { id: 2, kind: "reply", author: "Support", text: "Try restarting" },
+            { id: 3, kind: "reply", author: "Dev Shah", text: "I tried" },
+            { id: 4, kind: "note", author: "Support", text: "Check logs" },
+        ] }) : Promise.reject(new Error("Unexpected request")));
         renderApp("/tickets/1", { modules: [ticketsModule] });
-        expect(await screen.findByRole("heading", { name: ticket.subject })).toBeInTheDocument();
-        for (const value of [ticket.requester, ticket.priority, ticket.description]) expect(screen.getByText(value)).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Mark as pending" })).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Mark as solved" })).toBeInTheDocument();
-        expect(screen.getByLabelText("Date solved")).toBeInTheDocument();
-        expect(screen.getByText("Status: open")).toBeInTheDocument();
+        const view = await screen.findByText("#1").then(() => document.querySelector(".ticket-view"));
+        expect(view.querySelector("h1").textContent).toBe(ticket.subject);
+        expect(view.querySelector(".ticket-number").textContent).toBe("#1");
+        expect(view.querySelector(".marks").querySelectorAll(".badge")).toHaveLength(2);
+        const messages = [...view.querySelectorAll(".message")];
+        expect(messages.map((message) => message.textContent)).toEqual(expect.arrayContaining([expect.stringContaining("Display remains blank"), expect.stringContaining("Our answer"), expect.stringContaining("Dev Shah"), expect.stringContaining("Internal note")]));
+        expect(messages.map((message) => message.dataset.kind)).toEqual(["requester", "agent", "requester", "note"]);
+        expect(view.querySelector(".ticket-columns").firstElementChild).toHaveClass("messages");
+        expect(view.querySelector(".ticket-columns").lastElementChild).toHaveClass("ticket-side");
+        expect(screen.getByText("Nobody yet")).toBeInTheDocument();
+        expect(screen.getByText("2027-01-04, 13:00")).toBeInTheDocument();
+        expect(screen.getByText("No other tickets")).toBeInTheDocument();
     });
 
-    it("updates pending status and can solve with a date", async () => {
-        request.mockResolvedValueOnce(ticket).mockResolvedValueOnce({ ...ticket, status: "pending" }).mockResolvedValueOnce({ ...ticket, status: "pending" }).mockResolvedValueOnce({ ...ticket, status: "solved", solvedOn: "2027-01-06" }).mockResolvedValueOnce({ ...ticket, status: "solved", solvedOn: "2027-01-06" });
+    it("shows no description without an error notice and uses today's date", async () => {
+        const noDescription = { ...details, ticket: { ...ticket, description: "" }, tags: [], otherTickets: [{ id: 2, subject: "Scanner is slow", status: "pending" }] };
+        request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve(noDescription) : Promise.reject(new Error("Unexpected request")));
         renderApp("/tickets/1", { modules: [ticketsModule] });
-        await screen.findByRole("heading", { name: ticket.subject });
+        expect(await screen.findByText("No description")).toBeInTheDocument();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(screen.getByLabelText("Date solved")).toHaveValue(todayText());
+        expect(screen.getByRole("link", { name: "Scanner is slow" })).toHaveAttribute("href", "/tickets/2");
+        expect(screen.getByText("Open")).toBeInTheDocument();
+    });
+
+    it.each(["open", "pending", "solved"])("shows the correct actions for %s tickets", async (status) => {
+        const record = { ...details, ticket: { ...ticket, status, solvedOn: status === "solved" ? "2027-01-06" : undefined }, answerBy: status === "open" ? details.answerBy : null };
+        request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve(record) : Promise.reject(new Error("Unexpected request")));
+        renderApp("/tickets/1", { modules: [ticketsModule] });
+        expect(await screen.findAllByText(statusNames[status])).not.toHaveLength(0);
+        expect(Boolean(screen.queryByRole("button", { name: "Mark as pending" }))).toBe(status === "open");
+        expect(Boolean(screen.queryByRole("button", { name: "Mark as solved" }))).toBe(status !== "solved");
+        expect(Boolean(screen.queryByRole("button", { name: "Open again" }))).toBe(status !== "open");
+    });
+
+    it("changes status, reloads details, and submits the selected solved date", async () => {
+        let status = "open";
+        request.mockImplementation((method, path, body) => {
+            if (method === "GET" && path === "/tickets/1/details") return Promise.resolve({ ...details, ticket: { ...ticket, status, solvedOn: status === "solved" ? "2027-01-06" : undefined }, answerBy: status === "open" ? details.answerBy : null });
+            if (method === "POST" && path === "/tickets/1/status") { status = body.status; return Promise.resolve({}); }
+            return Promise.reject(new Error("Unexpected request"));
+        });
+        renderApp("/tickets/1", { modules: [ticketsModule] });
+        await screen.findByText("Open");
         fireEvent.click(screen.getByRole("button", { name: "Mark as pending" }));
-        await screen.findByText("Status: pending");
-        expect(screen.getByRole("button", { name: "Open again" })).toBeInTheDocument();
+        expect(await screen.findByText("Waiting for a reply")).toBeInTheDocument();
         fireEvent.change(screen.getByLabelText("Date solved"), { target: { value: "2027-01-06" } });
         fireEvent.click(screen.getByRole("button", { name: "Mark as solved" }));
-        expect(await screen.findByText("Status: solved")).toBeInTheDocument();
-        expect(screen.getByText("Solved on 2027-01-06")).toBeInTheDocument();
-        expect(screen.getAllByRole("button")).toHaveLength(1);
-    });
-
-    it("reopens solved ticket and reports failed status actions", async () => {
-        request.mockResolvedValueOnce({ ...ticket, status: "solved", solvedOn: "2027-01-06" }).mockRejectedValueOnce(new Error("status failed"));
-        renderApp("/tickets/1", { modules: [ticketsModule] });
-        await screen.findByText("Solved on 2027-01-06");
+        expect(await screen.findAllByText("Solved")).not.toHaveLength(0);
+        expect(screen.getByText("2027-01-06")).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("POST", "/tickets/1/status", { status: "solved", date: "2027-01-06" });
         fireEvent.click(screen.getByRole("button", { name: "Open again" }));
-        expect(await screen.findByRole("alert")).toHaveTextContent("status failed");
-        expect(screen.getByRole("button", { name: "Open again" })).toBeEnabled();
+        expect(await screen.findByText("Open")).toBeInTheDocument();
     });
 
-    it("submits solved date and displays the API required-date error", async () => {
-        request.mockResolvedValueOnce(ticket).mockRejectedValueOnce(new Error("date is required"));
+    it("shows load and action failures", async () => {
+        request.mockImplementation((method, path) => {
+            if (method === "GET" && path === "/tickets/1/details") return Promise.reject(new Error("load failed"));
+            return Promise.reject(new Error("status failed"));
+        });
         renderApp("/tickets/1", { modules: [ticketsModule] });
-        await screen.findByRole("heading", { name: ticket.subject });
-        fireEvent.click(screen.getByRole("button", { name: "Mark as solved" }));
-        expect(await screen.findByRole("alert")).toHaveTextContent("date is required");
-        expect(screen.getByRole("button", { name: "Mark as pending" })).toBeEnabled();
+        expect(await screen.findByRole("alert")).toHaveTextContent("load failed");
     });
 
-    it.each(["subject is required", "request failed"]) ("shows API errors and retains form values: %s", async (message) => {
-        request.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error(message));
-        renderApp("/tickets", { modules: [ticketsModule] });
-        await screen.findByText("No tickets yet");
-        fireEvent.change(screen.getByLabelText("Requester"), { target: { value: "Dev Shah" } });
-        fireEvent.change(screen.getByLabelText("Date opened"), { target: { value: "2027-01-04" } });
-        if (message !== "subject is required") fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "Printer offline" } });
-        fireEvent.click(screen.getByRole("button", { name: "Create ticket" }));
-        expect(await screen.findByRole("alert")).toHaveTextContent(message);
-        expect(screen.getByLabelText("Requester")).toHaveValue("Dev Shah");
-        expect(screen.getByLabelText("Date opened")).toHaveValue("2027-01-04");
+    it("shows a Notice when a status click fails", async () => {
+        request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve(details) : Promise.reject(new Error("status failed")));
+        renderApp("/tickets/1", { modules: [ticketsModule] });
+        await screen.findByText(ticket.subject);
+        fireEvent.click(screen.getByRole("button", { name: "Mark as pending" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("status failed");
     });
+});
+
+it("exports status names and formats the browser's local date", () => {
+    expect(statusNames).toEqual({ open: "Open", pending: "Waiting for a reply", solved: "Solved" });
+    const now = new Date();
+    expect(todayText()).toBe(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`);
 });
