@@ -5,6 +5,7 @@ import Notice from "../../components/Notice.jsx";
 import { todayText } from "../../today.js";
 import TicketList from "./TicketList.jsx";
 import TicketView from "../../components/TicketView.jsx";
+import ReadingLinks from "./ReadingLinks.jsx";
 
 const views = [
     { value: "unsolved", label: "Not solved" },
@@ -17,6 +18,7 @@ const views = [
 function InboxPage() {
     const [searchParams] = useSearchParams();
     const view = searchParams.get("view") || "unsolved";
+    const selectedId = searchParams.get("ticket");
     const today = todayText();
     const { data, error, loading } = useLoad(() => {
         const query = new URLSearchParams({ view, date: today });
@@ -32,7 +34,7 @@ function InboxPage() {
                     {label}<span>{data?.counts?.[value] ?? 0}</span>
                 </Link>)}
             </nav>
-            {loading ? <p>Loading tickets…</p> : <div className="inbox-content"><TicketList tickets={data?.tickets ?? []} today={today} />{data?.tickets?.length ? <TicketView id={data.tickets[0].id} titleTag="h2" /> : null}</div>}
+            {loading ? <p>Loading tickets…</p> : <div className="inbox-content"><TicketList tickets={data?.tickets ?? []} today={today} />{data?.tickets?.length ? <div><ReadingLinks tickets={data.tickets} currentId={selectedId ?? String(data.tickets[0].id)} view={view} /><TicketView id={selectedId && data.tickets.some((ticket) => String(ticket.id) === selectedId) ? selectedId : data.tickets[0].id} titleTag="h2" /></div> : null}</div>}
         </div>
     </section>;
 }
