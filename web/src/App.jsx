@@ -2,6 +2,7 @@ import { BrowserRouter, Link, NavLink, Route, Routes } from "react-router";
 import { appName } from "./app-info.js";
 import Home from "./pages/Home.jsx";
 import NotFound from "./pages/NotFound.jsx";
+import ColorSwitch from "./components/ColorSwitch.jsx";
 
 const featureModules = Object.values(import.meta.glob("./modules/*/index.jsx", { eager: true, import: "default" }));
 
@@ -26,6 +27,7 @@ export default function App({ modules = featureModules }) {
                             </NavLink>
                         ))}
                     </nav>
+                    <ColorSwitch />
                 </header>
                 <main>
                     <Routes>
