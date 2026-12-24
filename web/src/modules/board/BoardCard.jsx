@@ -28,7 +28,7 @@ function BoardCard({ ticket, stage, agents, onStatus, onAssign }) {
     return (
         <li>
             <Link to={`/tickets/${ticket.id}`}>{ticket.subject}</Link>
-            <div>{ticket.requester} · {ticket.status}</div>
+            <div>{ticket.requester} · {ticket.status}{ticket.agentName ? ` · ${ticket.agentName}` : ""}</div>
             <div className="card-actions">
                 {(actions[stage] ?? []).map(([label, handler]) => button(label, handler))}
                 {showAgents ? (

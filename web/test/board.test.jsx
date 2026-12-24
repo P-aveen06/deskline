@@ -49,6 +49,7 @@ describe("Board module", () => {
         if (nextStatus) {
             fireEvent.click(action);
             await waitFor(() => expect(request).toHaveBeenCalledWith("POST", "/tickets/4/status", nextStatus === "solved" ? { status: nextStatus, date: todayText() } : { status: nextStatus }));
+            expect(request.mock.calls.filter(([method]) => method === "POST")).toEqual([["POST", "/tickets/4/status", nextStatus === "solved" ? { status: nextStatus, date: todayText() } : { status: nextStatus }]]);
         } else {
             expect(action).toBeInTheDocument();
         }
@@ -56,9 +57,10 @@ describe("Board module", () => {
 
     it("opens and closes assignment choices and assigns an agent with the keyboard", async () => {
         load();
-        request.mockResolvedValueOnce({}).mockResolvedValueOnce([ticket]).mockResolvedValueOnce([agent]);
         renderApp("/board", { modules: [boardModule] });
         const give = await screen.findByRole("button", { name: "Give to Printer offline" });
+        const assigned = { ...ticket, agentName: agent.name };
+        request.mockResolvedValueOnce({}).mockResolvedValueOnce([assigned]).mockResolvedValueOnce([agent]);
         give.focus();
         fireEvent.keyDown(give, { key: "Enter" });
         fireEvent.click(give);
@@ -68,6 +70,9 @@ describe("Board module", () => {
         fireEvent.keyDown(choose, { key: "Enter" });
         fireEvent.click(choose);
         await waitFor(() => expect(request).toHaveBeenCalledWith("PUT", "/tickets/4/assignment", { agentId: 8 }));
+        expect(request.mock.calls.filter(([method]) => method === "PUT")).toEqual([["PUT", "/tickets/4/assignment", { agentId: 8 }]]);
+        const pause = await screen.findByRole("button", { name: "Pause Printer offline" });
+        expect(pause.closest("li")).toHaveTextContent("Ana Cruz");
         fireEvent.click(give);
         await waitFor(() => expect(screen.queryByText("Who takes it?")).not.toBeInTheDocument());
     });
@@ -98,6 +103,9 @@ describe("Board module", () => {
         load();
         renderApp("/board", { modules: [boardModule] });
         await screen.findByRole("button", { name: "Give to Printer offline" });
-        expect(document.querySelector(".card-actions")).toHaveClass("card-actions");
+        const actions = document.querySelector(".card-actions");
+        expect(actions).toHaveClass("card-actions");
+        expect(actions.querySelectorAll("button").length).toBeGreaterThan(0);
+        expect(actions).toHaveClass("card-actions");
     });
 });
