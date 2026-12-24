@@ -1,12 +1,26 @@
 import { notFound } from "../../shared/errors.js";
 import { readChoice, readDate, readTime, readWholeNumber } from "../../shared/validation.js";
 
-const priorities = [
+const defaults = [
     { priority: "urgent", hours: 1 },
     { priority: "high", hours: 4 },
     { priority: "normal", hours: 8 },
     { priority: "low", hours: 24 },
 ];
+
+export const tables = `
+    CREATE TABLE IF NOT EXISTS target_hours (
+        priority TEXT PRIMARY KEY,
+        hours INTEGER NOT NULL
+    )
+`;
+
+function prioritiesFor(db) {
+    return defaults.map(({ priority, hours }) => ({
+        priority,
+        hours: db.prepare("SELECT hours FROM target_hours WHERE priority = ?").get(priority)?.hours ?? hours,
+    }));
+}
 
 function calculateDue(dateText, timeText, hours) {
     const date = new Date(`${dateText}T00:00:00Z`);
@@ -51,25 +65,32 @@ function calculateDue(dateText, timeText, hours) {
     };
 }
 
-export function routes(api) {
+export function answerBy(db, ticket) {
+    const hours = prioritiesFor(db).find((target) => target.priority === ticket.priority).hours;
+    return calculateDue(ticket.openedOn, "09:00", hours);
+}
+
+export function routes(api, db) {
     api.get("/targets/due", (request, response) => {
         const priority = readChoice(request.query, "priority", ["low", "normal", "high", "urgent"]);
         const date = readDate(request.query, "date");
         const time = readTime(request.query, "time");
-        const { hours } = priorities.find((target) => target.priority === priority);
+        const { hours } = prioritiesFor(db).find((target) => target.priority === priority);
         response.json({ priority, hours, ...calculateDue(date, time, hours) });
     });
 
     api.get("/targets", (_request, response) => {
-        response.json(priorities);
+        response.json(prioritiesFor(db));
     });
 
     api.put("/targets/:priority", (request, response) => {
-        const target = priorities.find(({ priority }) => priority === request.params.priority);
+        const target = defaults.find(({ priority }) => priority === request.params.priority);
         if (target === undefined) {
             throw notFound("Priority not found");
         }
-        target.hours = readWholeNumber(request.body, "hours", { min: 1, max: 200 });
-        response.json({ priority: target.priority, hours: target.hours });
+        const hours = readWholeNumber(request.body, "hours", { min: 1, max: 200 });
+        db.prepare(`INSERT INTO target_hours (priority, hours) VALUES (?, ?)
+            ON CONFLICT(priority) DO UPDATE SET hours = excluded.hours`).run(target.priority, hours);
+        response.json({ priority: target.priority, hours });
     });
 }
