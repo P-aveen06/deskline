@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useLoad } from "../../hooks/use-load.js";
 import { request } from "../../api.js";
@@ -20,10 +21,15 @@ function InboxPage() {
     const view = searchParams.get("view") || "unsolved";
     const selectedId = searchParams.get("ticket");
     const today = todayText();
-    const { data, error, loading } = useLoad(() => {
+    const { data, error, loading, reload } = useLoad(() => {
         const query = new URLSearchParams({ view, date: today });
         return request("GET", `/inbox?${query}`);
     }, [view, today]);
+
+    useEffect(() => {
+        const timer = setInterval(reload, 1000);
+        return () => clearInterval(timer);
+    }, [reload]);
 
     return <section>
         <h1>Inbox</h1>
