@@ -488,6 +488,29 @@ tbody tr:last-child td {
     font-size: 0.8125rem;
 }
 
+.switch-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    width: fit-content;
+    padding: 0.1875rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.switch-link {
+    padding: 0.25rem 0.75rem;
+    border-radius: 0.25rem;
+    color: var(--text);
+    text-decoration: none;
+}
+
+.switch-link[aria-current="true"] {
+    background: var(--badge-bg);
+    font-weight: 700;
+}
+
 @media (min-width: 60rem) {
     .inbox { grid-template-columns: 12rem minmax(0, 1fr); align-items: start }
     .inbox-content { grid-template-columns: minmax(15rem, 0.8fr) minmax(0, 1.2fr); align-items: start }
