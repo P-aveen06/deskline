@@ -110,6 +110,40 @@ describe("Inbox module", () => {
         expect(inboxLoads).toBe(2);
     });
 
+    it("refreshes the inbox after a saved priority change", async () => {
+        const details = { ticket: { ...record, description: "What happened" }, agent: null, answerBy: null, tags: [], conversation: [], otherTickets: [] };
+        let inboxLoads = 0;
+        request.mockImplementation((method, path) => {
+            if (method === "GET" && path.startsWith("/inbox?")) { inboxLoads += 1; return Promise.resolve(reply()); }
+            if (method === "GET" && path === "/tickets/12/details") return Promise.resolve(details);
+            if (method === "GET" && path === "/agents") return Promise.resolve([]);
+            if (method === "PATCH" && path === "/tickets/12") return Promise.resolve({});
+            return Promise.reject(new Error(`Unexpected request ${method} ${path}`));
+        });
+        renderApp("/inbox?view=unsolved", { modules: [inboxModule] });
+        fireEvent.click(await screen.findByRole("link", { name: "Printer offline" }));
+        fireEvent.click(await screen.findByRole("radio", { name: "Urgent" }));
+        await screen.findByText("Priority changed from high to urgent");
+        await vi.waitFor(() => expect(inboxLoads).toBe(2));
+    });
+
+    it("refreshes the inbox after a saved person change", async () => {
+        const details = { ticket: { ...record, description: "What happened" }, agent: null, answerBy: null, tags: [], conversation: [], otherTickets: [] };
+        let inboxLoads = 0;
+        request.mockImplementation((method, path) => {
+            if (method === "GET" && path.startsWith("/inbox?")) { inboxLoads += 1; return Promise.resolve(reply()); }
+            if (method === "GET" && path === "/tickets/12/details") return Promise.resolve(details);
+            if (method === "GET" && path === "/agents") return Promise.resolve([{ id: 2, name: "Sam Lee" }]);
+            if (method === "PUT" && path === "/tickets/12/assignment") return Promise.resolve({});
+            return Promise.reject(new Error(`Unexpected request ${method} ${path}`));
+        });
+        renderApp("/inbox?view=unsolved", { modules: [inboxModule] });
+        fireEvent.click(await screen.findByRole("link", { name: "Printer offline" }));
+        fireEvent.click(await screen.findByRole("radio", { name: "Sam Lee" }));
+        await screen.findByText("Assigned to Sam Lee");
+        await vi.waitFor(() => expect(inboxLoads).toBe(2));
+    });
+
     it("shows the empty state", async () => {
         request.mockResolvedValue(reply([]));
         renderApp("/inbox", { modules: [inboxModule] });
