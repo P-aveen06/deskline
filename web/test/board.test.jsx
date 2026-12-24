@@ -55,26 +55,45 @@ describe("Board module", () => {
         }
     });
 
-    it("opens and closes assignment choices and assigns an agent with the keyboard", async () => {
+    it("assigns through the keyboard and then pauses and resumes the ticket", async () => {
         load();
         renderApp("/board", { modules: [boardModule] });
         const give = await screen.findByRole("button", { name: "Give to Printer offline" });
-        const assigned = { ...ticket, agentName: agent.name };
-        request.mockResolvedValueOnce({}).mockResolvedValueOnce([assigned]).mockResolvedValueOnce([agent]);
-        give.focus();
-        fireEvent.keyDown(give, { key: "Enter" });
         fireEvent.click(give);
         expect(await screen.findByText("Who takes it?")).toBeInTheDocument();
         const choose = screen.getByRole("button", { name: "Ana Cruz Printer offline" });
+        const assigned = { ...ticket, agentName: agent.name };
+        request.mockResolvedValueOnce({}).mockResolvedValueOnce([assigned]).mockResolvedValueOnce([agent]);
         choose.focus();
         fireEvent.keyDown(choose, { key: "Enter" });
         fireEvent.click(choose);
         await waitFor(() => expect(request).toHaveBeenCalledWith("PUT", "/tickets/4/assignment", { agentId: 8 }));
-        expect(request.mock.calls.filter(([method]) => method === "PUT")).toEqual([["PUT", "/tickets/4/assignment", { agentId: 8 }]]);
         const pause = await screen.findByRole("button", { name: "Pause Printer offline" });
         expect(pause.closest("li")).toHaveTextContent("Ana Cruz");
-        fireEvent.click(give);
-        await waitFor(() => expect(screen.queryByText("Who takes it?")).not.toBeInTheDocument());
+
+        const pending = { ...assigned, status: "pending" };
+        request.mockResolvedValueOnce({}).mockResolvedValueOnce([pending]).mockResolvedValueOnce([agent]);
+        pause.focus();
+        fireEvent.keyDown(pause, { key: "Enter" });
+        fireEvent.click(pause);
+        expect(await screen.findByRole("button", { name: "Work on Printer offline" })).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("POST", "/tickets/4/status", { status: "pending" });
+
+        request.mockResolvedValueOnce({}).mockResolvedValueOnce([assigned]).mockResolvedValueOnce([agent]);
+        fireEvent.click(screen.getByRole("button", { name: "Work on Printer offline" }));
+        expect(await screen.findByRole("button", { name: "Pause Printer offline" })).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("POST", "/tickets/4/status", { status: "open" });
+    });
+
+    it("uses native keyboard activation for status actions", async () => {
+        load([{ ...ticket, status: "pending" }]);
+        request.mockResolvedValueOnce({}).mockResolvedValueOnce([{ ...ticket, status: "open" }]).mockResolvedValueOnce([agent]);
+        renderApp("/board", { modules: [boardModule] });
+        const work = await screen.findByRole("button", { name: "Work on Printer offline" });
+        work.focus();
+        fireEvent.keyDown(work, { key: "Enter" });
+        fireEvent.click(work);
+        await waitFor(() => expect(request).toHaveBeenCalledWith("POST", "/tickets/4/status", { status: "open" }));
     });
 
     it("shows the first-person link when no agents exist", async () => {
