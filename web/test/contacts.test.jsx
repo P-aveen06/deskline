@@ -55,6 +55,7 @@ describe("Contacts module", () => {
         expect(link).toHaveAttribute("href", "/contacts/7");
         fireEvent.click(link);
         expect(await screen.findByRole("heading", { name: dev.name })).toBeInTheDocument();
+        expect(screen.getByLabelText("Contact name")).toHaveValue(dev.name);
         expect(screen.getByLabelText("Email")).toHaveValue(dev.email);
         expect(screen.getByLabelText("Company")).toHaveValue(dev.company);
         expect(screen.getByLabelText("Phone")).toHaveValue(dev.phone);
@@ -66,6 +67,7 @@ describe("Contacts module", () => {
         expect(request).toHaveBeenCalledWith("PATCH", "/contacts/7", { name: "Dev Shah Jr", email: dev.email, company: "Contoso", phone: dev.phone });
         fireEvent.click(screen.getByRole("button", { name: "Delete contact" }));
         expect(await screen.findByRole("heading", { name: "Contacts" })).toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: dev.name })).not.toBeInTheDocument();
     });
 
     it("shows rejected detail load, save, and delete requests and retains form values", async () => {
@@ -85,14 +87,39 @@ describe("Contacts module", () => {
         expect(await screen.findByText("delete failed")).toBeInTheDocument();
     });
 
-    it("shows the required-name API error without losing entered fields", async () => {
-        request.mockResolvedValueOnce(dev).mockRejectedValueOnce(new Error("name is required"));
+    it("shows the required-name API error and retains an empty value, then saves a nonempty name", async () => {
+        request.mockResolvedValueOnce(dev).mockRejectedValueOnce(new Error("name is required")).mockResolvedValueOnce({ ...dev, name: "Dev Shah Jr" });
         renderApp("/contacts/1", { modules: [contactsModule] });
         await screen.findByLabelText("Contact name");
         fireEvent.change(screen.getByLabelText("Contact name"), { target: { value: "" } });
         fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
         expect(await screen.findByRole("alert")).toHaveTextContent("name is required");
         expect(screen.getByLabelText("Contact name")).toHaveValue("");
+        fireEvent.change(screen.getByLabelText("Contact name"), { target: { value: "Dev Shah Jr" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        expect(await screen.findByText("Saved")).toBeInTheDocument();
+    });
+
+    it("reloads the detail page with the persisted company value", async () => {
+        request.mockResolvedValueOnce(dev).mockResolvedValueOnce({ ...dev, company: "Contoso" }).mockResolvedValueOnce({ ...dev, company: "Contoso" });
+        const view = renderApp("/contacts/1", { modules: [contactsModule] });
+        await screen.findByLabelText("Company");
+        fireEvent.change(screen.getByLabelText("Company"), { target: { value: "Contoso" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        expect(await screen.findByText("Saved")).toBeInTheDocument();
+        view.unmount();
+        renderApp("/contacts/1", { modules: [contactsModule] });
+        await waitFor(() => expect(screen.getByLabelText("Company")).toHaveValue("Contoso"));
+    });
+
+    it("retains an entered email after a rejected detail update", async () => {
+        request.mockResolvedValueOnce(dev).mockRejectedValueOnce(new Error("Email already used"));
+        renderApp("/contacts/1", { modules: [contactsModule] });
+        await screen.findByLabelText("Email");
+        fireEvent.change(screen.getByLabelText("Email"), { target: { value: "other@example.com" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Email already used");
+        expect(screen.getByLabelText("Email")).toHaveValue("other@example.com");
     });
 
     it("filters by name, email, and company and shows no-match state", async () => {

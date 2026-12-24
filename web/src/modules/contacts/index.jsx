@@ -22,7 +22,7 @@ function ContactDetailPage() {
 
     async function deleteContact() {
         await request("DELETE", `/contacts/${id}`);
-        navigate("/contacts");
+        void navigate("/contacts");
     }
 
     return (
