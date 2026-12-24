@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { startApp } from "./support.js";
+import { startApp, withTempFolder } from "./support.js";
+import { createApp } from "../src/app.js";
+import { openDatabase } from "../src/db.js";
+import { answerBy, tables } from "../src/modules/targets/index.js";
+import { once } from "node:events";
+import { join } from "node:path";
 
 const defaults = [
     { priority: "urgent", hours: 1 },
@@ -75,6 +80,40 @@ test("due endpoint validates priority, date, and time", async (t) => {
             status: 400, body: { error },
         });
     }
+});
+
+test("answerBy uses the ticket priority, opened date, and 09:00", () => {
+    const db = openDatabase(":memory:");
+    db.exec(tables);
+    db.prepare("INSERT INTO target_hours (priority, hours) VALUES (?, ?)").run("normal", 4);
+    assert.deepEqual(answerBy(db, { priority: "normal", openedOn: "2027-01-04" }), { dueOn: "2027-01-04", dueAt: "13:00" });
+    db.close();
+});
+
+test("changed target hours persist across server starts", async (t) => {
+    await withTempFolder(t, "targets-", async (folder) => {
+        const file = join(folder, "test.sqlite");
+        const start = async () => {
+            const db = openDatabase(file);
+            const server = createApp({ db, log: () => {} }).listen(0, "127.0.0.1");
+            await once(server, "listening");
+            const port = server.address().port;
+            const request = async (method, path, body) => {
+                const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+                    method, headers: body === undefined ? {} : { "content-type": "application/json" },
+                    body: body === undefined ? undefined : JSON.stringify(body),
+                });
+                return { status: response.status, body: await response.json() };
+            };
+            return { request, close: async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); db.close(); } };
+        };
+        const first = await start();
+        assert.deepEqual(await first.request("PUT", "/api/targets/high", { hours: 7 }), { status: 200, body: { priority: "high", hours: 7 } });
+        await first.close();
+        const second = await start();
+        t.after(() => second.close());
+        assert.deepEqual((await second.request("GET", "/api/targets")).body.find(({ priority }) => priority === "high"), { priority: "high", hours: 7 });
+    });
 });
 
 test("unknown target priority returns 404", async (t) => {
