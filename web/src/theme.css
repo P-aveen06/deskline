@@ -1,3 +1,6 @@
+:root[data-colors="light"] { color-scheme: light }
+:root[data-colors="dark"] { color-scheme: dark }
+
 :root {
     color-scheme: light dark;
     --radius: 0.375rem;
