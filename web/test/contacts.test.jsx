@@ -109,14 +109,22 @@ describe("Contacts module", () => {
         expect(await screen.findByText("Saved")).toBeInTheDocument();
         view.unmount();
         renderApp("/contacts/1", { modules: [contactsModule] });
-        await waitFor(() => expect(screen.getByLabelText("Company")).toHaveValue("Contoso"));
+        await waitFor(() => {
+            expect(screen.getByLabelText("Contact name")).toHaveValue(dev.name);
+            expect(screen.getByLabelText("Email")).toHaveValue(dev.email);
+            expect(screen.getByLabelText("Company")).toHaveValue("Contoso");
+            expect(screen.getByLabelText("Phone")).toHaveValue(dev.phone);
+        });
     });
 
     it("retains an entered email after a rejected detail update", async () => {
-        request.mockResolvedValueOnce(dev).mockRejectedValueOnce(new Error("Email already used"));
+        request.mockResolvedValueOnce(dev).mockRejectedValueOnce(new Error("Email already used")).mockRejectedValueOnce(new Error("Email already used"));
         renderApp("/contacts/1", { modules: [contactsModule] });
         await screen.findByLabelText("Email");
         fireEvent.change(screen.getByLabelText("Email"), { target: { value: "other@example.com" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Email already used");
+        expect(screen.getByLabelText("Email")).toHaveValue("other@example.com");
         fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
         expect(await screen.findByRole("alert")).toHaveTextContent("Email already used");
         expect(screen.getByLabelText("Email")).toHaveValue("other@example.com");
@@ -145,8 +153,13 @@ describe("Contacts module", () => {
         request.mockResolvedValueOnce([mara, sameCompany, dev]);
         renderApp("/contacts", { modules: [contactsModule] });
         const rows = within(await screen.findByRole("table")).getAllByRole("row");
+        expect(rows).toHaveLength(4);
+        expect(within(rows[1]).getByText("Mara Lin")).toBeInTheDocument();
+        expect(within(rows[1]).getByText("Harbor Point")).toBeInTheDocument();
         expect(within(rows[2]).getByText("Ari Bell")).toBeInTheDocument();
+        expect(within(rows[2]).getByText(dev.company)).toBeInTheDocument();
         expect(within(rows[3]).getByText(dev.name)).toBeInTheDocument();
+        expect(within(rows[3]).getByText(dev.company)).toBeInTheDocument();
     });
 
     it("shows duplicate-email errors and retains all entered values", async () => {
