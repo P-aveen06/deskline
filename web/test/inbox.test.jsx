@@ -20,7 +20,13 @@ function reply(tickets = [record], counts = { unsolved: 7, nobody: 2, urgent: 3,
 }
 
 function mockInbox(payload) {
-    request.mockImplementation((method, path) => path.startsWith("/inbox?") ? Promise.resolve(payload) : Promise.resolve({ ticket: record, agent: null, answerBy: record.answerBy, tags: [], conversation: [], otherTickets: [] }));
+    request.mockImplementation((method, path) => {
+        if (path.startsWith("/inbox?")) return Promise.resolve(payload);
+        if (path === "/agents") return Promise.resolve([]);
+        const id = Number(path.split("/")[2]);
+        const ticket = payload.tickets?.find((item) => item.id === id) ?? record;
+        return Promise.resolve({ ticket, agent: null, answerBy: ticket.answerBy, tags: [], conversation: [], otherTickets: [] });
+    });
 }
 
 describe("Inbox module", () => {
@@ -78,5 +84,37 @@ describe("Inbox module", () => {
         request.mockRejectedValue(new Error("load failed"));
         renderApp("/inbox", { modules: [inboxModule] });
         expect(await screen.findByRole("alert")).toBeInTheDocument();
+    });
+
+    it("shows positions and the available previous and next links", async () => {
+        const tickets = [record, { ...record, id: 13, subject: "Second ticket" }, { ...record, id: 14, subject: "Third ticket" }];
+        mockInbox(reply(tickets));
+        const first = renderApp("/inbox", { modules: [inboxModule] });
+        expect(await screen.findByText("1 of 3")).toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: "Previous ticket" })).not.toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Next ticket" })).toHaveAttribute("href", "/inbox?view=unsolved&ticket=13");
+        first.unmount();
+        renderApp("/inbox?view=unsolved&ticket=13", { modules: [inboxModule] });
+        expect(await screen.findByText("2 of 3")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Previous ticket" })).toHaveAttribute("href", "/inbox?view=unsolved&ticket=12");
+        expect(within(screen.getByRole("navigation", { name: "Tickets in this view" })).getByRole("link", { name: "Next ticket" })).toHaveAttribute("href", "/inbox?view=unsolved&ticket=14");
+        first.unmount();
+        const middle = renderApp("/inbox?view=unsolved&ticket=14", { modules: [inboxModule] });
+        expect(await screen.findByText("3 of 3")).toBeInTheDocument();
+        expect(within(middle.container).getByRole("navigation", { name: "Tickets in this view" })).toBeInTheDocument();
+        expect(within(middle.container).queryByRole("link", { name: "Next ticket" })).not.toBeInTheDocument();
+    });
+
+    it("moves to the first ticket if the current ticket left the view", async () => {
+        mockInbox(reply([{ ...record, id: 13, subject: "Remaining ticket" }]));
+        renderApp("/inbox?view=unsolved&ticket=12", { modules: [inboxModule] });
+        expect(await screen.findByRole("link", { name: "Next ticket" })).toHaveAttribute("href", "/inbox?view=unsolved&ticket=13");
+        expect(screen.queryByText(/of 1$/)).not.toBeInTheDocument();
+    });
+
+    it("preserves the selected Nobody has it view in ticket links", async () => {
+        mockInbox(reply([{ ...record, id: 12 }, { ...record, id: 13 }]));
+        renderApp("/inbox?view=nobody&ticket=13", { modules: [inboxModule] });
+        expect(await screen.findByRole("link", { name: "Previous ticket" })).toHaveAttribute("href", "/inbox?view=nobody&ticket=12");
     });
 });
