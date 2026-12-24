@@ -9,7 +9,12 @@ vi.mock("../src/api.js", () => ({ request: vi.fn() }));
 
 const ticket = { id: 4, subject: "Printer offline", requester: "Pat Example", status: "open", agentName: null };
 const agent = { id: 8, name: "Ana Cruz" };
-const load = (tickets = [ticket], agents = [agent]) => request.mockResolvedValueOnce(tickets).mockResolvedValueOnce(agents);
+const load = (tickets = [ticket], agents = [agent]) => {
+    request.mockResolvedValueOnce(tickets).mockResolvedValueOnce(agents);
+    for (const item of tickets) {
+        request.mockResolvedValueOnce({ agentName: item.agentName ?? null });
+    }
+};
 
 beforeEach(() => request.mockReset());
 
@@ -43,7 +48,7 @@ describe("Board module", () => {
         if (status === "new") item = { ...ticket, status: "open", agentName: null };
         if (status === "waiting") item = { ...ticket, status: "pending" };
         load([item]);
-        if (nextStatus) request.mockResolvedValueOnce({}).mockResolvedValueOnce([item]).mockResolvedValueOnce([agent]);
+        if (nextStatus) request.mockResolvedValueOnce({}).mockResolvedValueOnce([item]).mockResolvedValueOnce([agent]).mockResolvedValueOnce({ agentName: item.agentName ?? null });
         renderApp("/board", { modules: [boardModule] });
         const action = await screen.findByRole("button", { name: `${label} Printer offline` });
         if (nextStatus) {
@@ -63,7 +68,7 @@ describe("Board module", () => {
         expect(await screen.findByText("Who takes it?")).toBeInTheDocument();
         const choose = screen.getByRole("button", { name: "Ana Cruz Printer offline" });
         const assigned = { ...ticket, agentName: agent.name };
-        request.mockResolvedValueOnce({}).mockResolvedValueOnce([assigned]).mockResolvedValueOnce([agent]);
+        request.mockResolvedValueOnce({}).mockResolvedValueOnce([assigned]).mockResolvedValueOnce([agent]).mockResolvedValueOnce({ agentName: agent.name });
         choose.focus();
         fireEvent.keyDown(choose, { key: "Enter" });
         fireEvent.click(choose);
@@ -72,14 +77,14 @@ describe("Board module", () => {
         expect(pause.closest("li")).toHaveTextContent("Ana Cruz");
 
         const pending = { ...assigned, status: "pending" };
-        request.mockResolvedValueOnce({}).mockResolvedValueOnce([pending]).mockResolvedValueOnce([agent]);
+        request.mockResolvedValueOnce({}).mockResolvedValueOnce([pending]).mockResolvedValueOnce([agent]).mockResolvedValueOnce({ agentName: agent.name });
         pause.focus();
         fireEvent.keyDown(pause, { key: "Enter" });
         fireEvent.click(pause);
         expect(await screen.findByRole("button", { name: "Work on Printer offline" })).toBeInTheDocument();
         expect(request).toHaveBeenCalledWith("POST", "/tickets/4/status", { status: "pending" });
 
-        request.mockResolvedValueOnce({}).mockResolvedValueOnce([assigned]).mockResolvedValueOnce([agent]);
+        request.mockResolvedValueOnce({}).mockResolvedValueOnce([assigned]).mockResolvedValueOnce([agent]).mockResolvedValueOnce({ agentName: agent.name });
         fireEvent.click(screen.getByRole("button", { name: "Work on Printer offline" }));
         expect(await screen.findByRole("button", { name: "Pause Printer offline" })).toBeInTheDocument();
         expect(request).toHaveBeenCalledWith("POST", "/tickets/4/status", { status: "open" });
@@ -87,7 +92,7 @@ describe("Board module", () => {
 
     it("uses native keyboard activation for status actions", async () => {
         load([{ ...ticket, status: "pending" }]);
-        request.mockResolvedValueOnce({}).mockResolvedValueOnce([{ ...ticket, status: "open" }]).mockResolvedValueOnce([agent]);
+        request.mockResolvedValueOnce({}).mockResolvedValueOnce([{ ...ticket, status: "open" }]).mockResolvedValueOnce([agent]).mockResolvedValueOnce({ agentName: null });
         renderApp("/board", { modules: [boardModule] });
         const work = await screen.findByRole("button", { name: "Work on Printer offline" });
         work.focus();

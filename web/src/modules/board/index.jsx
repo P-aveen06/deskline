@@ -22,7 +22,11 @@ function ticketsForColumn(tickets, status) {
 function BoardPage() {
     const { data, error, loading, reload } = useLoad(async () => {
         const [tickets, agents] = await Promise.all([request("GET", "/tickets"), request("GET", "/agents")]);
-        return { tickets, agents };
+        const assignedTickets = await Promise.all(tickets.map(async (ticket) => {
+            const assignment = await request("GET", `/tickets/${ticket.id}/assignment`);
+            return { ...ticket, agentName: assignment.agentName };
+        }));
+        return { tickets: assignedTickets, agents };
     }, []);
     const [actionError, setActionError] = useState(null);
     const tickets = data?.tickets ?? [];
