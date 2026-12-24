@@ -57,32 +57,36 @@ describe("Inbox module", () => {
         expect(within(list).getByText("Nobody yet")).toBeInTheDocument();
     });
 
-    it("opens a ticket beside the list and preserves the selected view on return", async () => {
-        const details = { ticket: { ...record, description: "What happened" }, agent: null, answerBy: null, tags: [], conversation: [], otherTickets: [] };
+    it("opens and switches tickets beside the list, then returns to the current view", async () => {
+        const other = { ...record, id: 13, subject: "Lamp flickers" };
+        const details = (ticket, description) => ({ ticket: { ...ticket, description }, agent: null, answerBy: null, tags: [], conversation: [], otherTickets: [ticket.id === record.id ? other : record] });
         request.mockImplementation((method, path) => {
-            if (method === "GET" && path.startsWith("/inbox?")) return Promise.resolve(reply());
-            if (method === "GET" && path === "/tickets/12/details") return Promise.resolve(details);
+            if (method === "GET" && path.startsWith("/inbox?")) return Promise.resolve(reply([record, other]));
+            if (method === "GET" && path === "/tickets/12/details") return Promise.resolve(details(record, "What happened"));
+            if (method === "GET" && path === "/tickets/13/details") return Promise.resolve(details(other, "Other details"));
             if (method === "GET" && path === "/agents") return Promise.resolve([]);
             return Promise.reject(new Error("Unexpected request"));
         });
         const { container } = renderApp("/inbox?view=due", { modules: [inboxModule] });
-        const subject = await screen.findByRole("link", { name: "Printer offline" });
-        expect(subject).toHaveAttribute("href", "/inbox/12?view=due");
-        fireEvent.click(subject);
-        expect(await screen.findByText("What happened")).toBeInTheDocument();
         const inbox = container.querySelector(".inbox");
-        expect(inbox).toHaveAttribute("data-reading", "yes");
-        expect(inbox.children[2]).toHaveClass("open-ticket");
-        expect(screen.getByRole("heading", { level: 2, name: "Printer offline" })).toBeInTheDocument();
-        const openLink = screen.getByRole("link", { name: "Printer offline" });
-        expect(openLink).toHaveAttribute("aria-current", "true");
-        const openArea = inbox.children[2];
-        expect(openArea).toHaveClass("open-ticket");
+        const subjectList = await screen.findByRole("list");
+        fireEvent.click(within(subjectList).getByRole("link", { name: "Printer offline" }));
+        expect(await screen.findByText("What happened")).toBeInTheDocument();
+        const list = inbox.querySelector(".ticket-list");
+        expect(screen.getByText("Details")).toBeInTheDocument();
+        expect(within(list).getByRole("link", { name: "Lamp flickers" })).toBeInTheDocument();
+        expect(within(list).getByRole("link", { name: "Printer offline" })).toHaveAttribute("aria-current", "true");
+        expect(inbox.children[0]).toHaveClass("views");
         expect(inbox.children[1]).toHaveClass("ticket-list");
-        expect(openArea.querySelector("p.back a")).toHaveTextContent("Back to the list");
+        expect(inbox.children[2]).toHaveClass("open-ticket");
+        const openArea = inbox.querySelector(".open-ticket");
         expect(openArea.querySelector(".ticket-view > h2")).toHaveTextContent("Printer offline");
-        expect(screen.getByRole("link", { name: "Back to the list" })).toHaveAttribute("href", "/inbox?view=due");
-        fireEvent.click(screen.getByRole("link", { name: "Back to the list" }));
+        const back = within(openArea).getByRole("link", { name: "Back to the list" });
+        expect(back).toHaveAttribute("href", "/inbox?view=due");
+        fireEvent.click(within(list).getByRole("link", { name: "Lamp flickers" }));
+        expect(await screen.findByText("Other details")).toBeInTheDocument();
+        expect(screen.getByRole("heading", { level: 2, name: "Lamp flickers" })).toBeInTheDocument();
+        fireEvent.click(within(openArea).getByRole("link", { name: "Back to the list" }));
         expect(await screen.findByRole("navigation", { name: "Views" })).toBeInTheDocument();
         expect(container.querySelector(".inbox")).toHaveAttribute("data-reading", "no");
     });
@@ -108,6 +112,7 @@ describe("Inbox module", () => {
         expect(screen.getByRole("heading", { level: 2, name: "Printer offline" })).toBeInTheDocument();
         expect(container.querySelector(".inbox")).toHaveAttribute("data-reading", "yes");
         expect(inboxLoads).toBe(2);
+        expect(screen.getByRole("link", { name: "Not solved0" })).toBeInTheDocument();
     });
 
     it("refreshes the inbox after a saved priority change", async () => {
