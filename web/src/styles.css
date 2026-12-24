@@ -444,8 +444,16 @@ tbody tr:last-child td {
 .ticket-list p > :last-child:not(:first-child) { margin-left: auto }
 [data-answer="late"], [data-answer^="today"] { color: var(--danger); font-weight: 600 }
 
+.reply { display: grid; gap: 0.75rem; margin-top: 0.75rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface) }
+.reply legend { margin-bottom: 0.375rem }
+.reply label.choice { padding: 0.25rem 0.75rem 0.25rem 0.5rem }
+.reply .field { max-width: none }
+.reply textarea { min-height: 6rem; resize: vertical }
+.inbox-content { display: grid; gap: 1rem; min-width: 0 }
+
 @media (min-width: 60rem) {
     .inbox { grid-template-columns: 12rem minmax(0, 1fr); align-items: start }
+    .inbox-content { grid-template-columns: minmax(15rem, 0.8fr) minmax(0, 1.2fr); align-items: start }
     .views { display: grid }
     .ticket-columns { grid-template-columns: minmax(0, 1fr) 18rem; align-items: start }
 
