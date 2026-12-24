@@ -19,6 +19,10 @@ function reply(tickets = [record], counts = { unsolved: 7, nobody: 2, urgent: 3,
     return { view: "unsolved", counts, tickets };
 }
 
+function mockInbox(payload) {
+    request.mockImplementation((method, path) => path.startsWith("/inbox?") ? Promise.resolve(payload) : Promise.resolve({ ticket: record, agent: null, answerBy: record.answerBy, tags: [], conversation: [], otherTickets: [] }));
+}
+
 describe("Inbox module", () => {
     it("exports its menu entry and route", () => {
         expect(inboxModule.menu).toEqual({ label: "Inbox", to: "/inbox", order: 5 });
@@ -26,7 +30,7 @@ describe("Inbox module", () => {
     });
 
     it("shows five views and counts, selecting the query view", async () => {
-        request.mockResolvedValue(reply());
+        mockInbox(reply());
         renderApp("/inbox?view=pending", { modules: [inboxModule] });
         const nav = await screen.findByRole("navigation", { name: "Views" });
         for (const [label, count] of [["Not solved", "7"], ["Nobody has it", "2"], ["Urgent and high", "3"], ["Waiting for a reply", "2"], ["Due today", "2"]]) {
@@ -44,7 +48,7 @@ describe("Inbox module", () => {
             { ...record, id: 14, answerBy: { dueOn: "2000-01-01", dueAt: "09:00" }, agentName: null },
             { ...record, id: 15, subject: "Other ticket" },
         ];
-        request.mockResolvedValue(reply(tickets));
+        mockInbox(reply(tickets));
         renderApp("/inbox", { modules: [inboxModule] });
         const list = await screen.findByRole("list");
         expect(within(list).getAllByRole("link", { name: "Printer offline" })[0]).toHaveAttribute("href", "/tickets/12");
@@ -58,7 +62,7 @@ describe("Inbox module", () => {
     });
 
     it("shows the empty state", async () => {
-        request.mockResolvedValue(reply([]));
+        mockInbox(reply([]));
         renderApp("/inbox", { modules: [inboxModule] });
         expect(await screen.findByText("Nothing here. Well done.")).toBeInTheDocument();
     });

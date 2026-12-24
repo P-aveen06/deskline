@@ -7,6 +7,7 @@ import Field from "./Field.jsx";
 import Form from "./Form.jsx";
 import Notice from "./Notice.jsx";
 import TicketChoices from "./TicketChoices.jsx";
+import ReplyForm from "./ReplyForm.jsx";
 import { statusNames } from "../status-names.js";
 import { todayText } from "../today.js";
 
@@ -79,6 +80,7 @@ export default function TicketView({ id, titleTag: Title = "h1" }) {
                     {otherTickets.length ? <ul>{otherTickets.map((other) => <li key={other.id}><Link to={`/tickets/${other.id}`}>{other.subject}</Link> — {statusNames[other.status]}</li>)}</ul> : <p>No other tickets</p>}
                 </aside>
             </div>
+            <ReplyForm id={id} status={ticket.status} onSent={reload} />
         </div>
     );
 }

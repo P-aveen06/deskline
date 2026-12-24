@@ -4,6 +4,7 @@ import { request } from "../../api.js";
 import Notice from "../../components/Notice.jsx";
 import { todayText } from "../../today.js";
 import TicketList from "./TicketList.jsx";
+import TicketView from "../../components/TicketView.jsx";
 
 const views = [
     { value: "unsolved", label: "Not solved" },
@@ -31,7 +32,7 @@ function InboxPage() {
                     {label}<span>{data?.counts?.[value] ?? 0}</span>
                 </Link>)}
             </nav>
-            {loading ? <p>Loading tickets…</p> : <TicketList tickets={data?.tickets ?? []} today={today} />}
+            {loading ? <p>Loading tickets…</p> : <div className="inbox-content"><TicketList tickets={data?.tickets ?? []} today={today} />{data?.tickets?.length ? <TicketView id={data.tickets[0].id} titleTag="h2" /> : null}</div>}
         </div>
     </section>;
 }

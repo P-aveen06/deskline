@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ticketsModule from "../src/modules/tickets/index.jsx";
+import inboxModule from "../src/modules/inbox/index.jsx";
 import { request } from "../src/api.js";
 import { statusNames } from "../src/status-names.js";
 import { todayText } from "../src/today.js";
@@ -77,7 +78,10 @@ describe("Tickets module", () => {
         expect(view.querySelector(".ticket-number").textContent).toBe("#1");
         expect(view.querySelector(".marks").querySelectorAll(".badge")).toHaveLength(2);
         const messages = [...view.querySelectorAll(".message")];
-        expect(messages.map((message) => message.textContent)).toEqual(expect.arrayContaining([expect.stringContaining("Display remains blank"), expect.stringContaining("Our answer"), expect.stringContaining("Dev Shah"), expect.stringContaining("Internal note")]));
+        expect(within(messages[0]).getByText("Display remains blank")).toBeInTheDocument();
+        expect(within(messages[1]).getByText("Our answer")).toBeInTheDocument();
+        expect(within(messages[3]).getByText("Internal note")).toBeInTheDocument();
+        expect(messages.map((message) => message.textContent)).toEqual(expect.arrayContaining([expect.stringContaining("Dev Shah")]));
         expect(messages.map((message) => message.dataset.kind)).toEqual(["requester", "agent", "requester", "note"]);
         expect(view.querySelector(".ticket-columns").firstElementChild).toHaveClass("messages");
         expect(view.querySelector(".ticket-columns").lastElementChild).toHaveClass("ticket-side");
@@ -196,6 +200,72 @@ describe("Tickets module", () => {
         expect(await screen.findByRole("alert")).toHaveTextContent("status failed");
     });
 });
+
+    it("sends answers, saves notes, reopens pending tickets, and can solve", async () => {
+        let current = { ...details, conversation: [] };
+        request.mockImplementation((method, path, body) => {
+            if (method === "GET" && path === "/tickets/1/details") return Promise.resolve(current);
+            if (method === "POST" && path === "/tickets/1/replies") {
+                current = { ...current, ticket: { ...current.ticket, status: body.author === "requester" ? "open" : current.ticket.status }, conversation: [...current.conversation, { id: current.conversation.length + 1, kind: "reply", author: body.author === "agent" ? "Support" : ticket.requester, text: body.text }] };
+                return Promise.resolve({});
+            }
+            if (method === "POST" && path === "/tickets/1/notes") { current = { ...current, conversation: [...current.conversation, { id: current.conversation.length + 1, kind: "note", author: "Support", text: body.text }] }; return Promise.resolve({}); }
+            if (method === "POST" && path === "/tickets/1/status") { current = { ...current, ticket: { ...current.ticket, status: body.status } }; return Promise.resolve({}); }
+            return mockAgentsFallback(method, path) ?? Promise.reject(new Error("Unexpected request"));
+        });
+        renderApp("/tickets/1", { modules: [ticketsModule] });
+        await screen.findByText(ticket.subject);
+        fireEvent.change(screen.getByLabelText("Message"), { target: { value: "It works again" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        expect(await screen.findByText("It works again")).toBeInTheDocument();
+        expect(screen.getByLabelText("Message")).toHaveValue("");
+        fireEvent.click(screen.getByRole("radio", { name: "Internal note" }));
+        fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Only for our team" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        expect(await screen.findByText("Only for our team")).toBeInTheDocument();
+        await waitFor(() => expect(document.querySelector('.message[data-kind="note"]')).toHaveTextContent("Only for our team"));
+        current = { ...current, ticket: { ...current.ticket, status: "pending" } };
+        fireEvent.click(screen.getByRole("radio", { name: "Their answer" }));
+        fireEvent.change(screen.getByLabelText("Message"), { target: { value: "I can see it now" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        expect(await screen.findByText("Open")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("radio", { name: "Our answer" }));
+        fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Solved it" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send and solve" }));
+        expect(await screen.findByText("Solved it")).toBeInTheDocument();
+        expect(await screen.findAllByText("Solved")).not.toHaveLength(0);
+        expect(screen.queryByRole("button", { name: "Send and solve" })).not.toBeInTheDocument();
+    });
+
+    it("shows the ticket list and reply form together in the inbox", async () => {
+        request.mockImplementation((method, path) => {
+            if (method === "GET" && path.startsWith("/inbox?")) return Promise.resolve({ tickets: [{ ...ticket, lastText: ticket.description, answerBy: null }], counts: {} });
+            if (method === "GET" && path === "/tickets/1/details") return Promise.resolve(details);
+            return mockAgentsFallback(method, path) ?? Promise.reject(new Error("Unexpected request"));
+        });
+        renderApp("/inbox", { modules: [inboxModule] });
+        expect(await screen.findByRole("link", { name: ticket.subject })).toBeInTheDocument();
+        expect(await screen.findByRole("region", { name: "Write" })).toBeInTheDocument();
+        expect(screen.getByLabelText("Message")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+    });
+
+    it("validates empty messages and retains text after reply or note failures", async () => {
+        request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve(details) : Promise.reject(new Error("request rejected")));
+        renderApp("/tickets/1", { modules: [ticketsModule] });
+        await screen.findByText(ticket.subject);
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        expect((await screen.findAllByRole("alert")).some((notice) => notice.textContent === "text is required")).toBe(true);
+        fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Keep this text" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        expect((await screen.findAllByRole("alert")).some((notice) => notice.textContent === "request rejected")).toBe(true);
+        expect(screen.getByLabelText("Message")).toHaveValue("Keep this text");
+        expect(request.mock.calls.filter(([method, path]) => method === "GET" && path === "/tickets/1/details")).toHaveLength(1);
+        fireEvent.click(screen.getByRole("radio", { name: "Internal note" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        expect((await screen.findAllByRole("alert")).some((notice) => notice.textContent === "request rejected")).toBe(true);
+        expect(screen.getByLabelText("Message")).toHaveValue("Keep this text");
+    });
 
 it("exports status names and formats the browser's local date", () => {
     expect(statusNames).toEqual({ open: "Open", pending: "Waiting for a reply", solved: "Solved" });
