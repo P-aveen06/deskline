@@ -74,11 +74,40 @@ describe("Inbox module", () => {
         expect(inbox).toHaveAttribute("data-reading", "yes");
         expect(inbox.children[2]).toHaveClass("open-ticket");
         expect(screen.getByRole("heading", { level: 2, name: "Printer offline" })).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: "Printer offline" })).toHaveAttribute("aria-current", "true");
+        const openLink = screen.getByRole("link", { name: "Printer offline" });
+        expect(openLink).toHaveAttribute("aria-current", "true");
+        const openArea = inbox.children[2];
+        expect(openArea).toHaveClass("open-ticket");
+        expect(inbox.children[1]).toHaveClass("ticket-list");
+        expect(openArea.querySelector("p.back a")).toHaveTextContent("Back to the list");
+        expect(openArea.querySelector(".ticket-view > h2")).toHaveTextContent("Printer offline");
         expect(screen.getByRole("link", { name: "Back to the list" })).toHaveAttribute("href", "/inbox?view=due");
         fireEvent.click(screen.getByRole("link", { name: "Back to the list" }));
         expect(await screen.findByRole("navigation", { name: "Views" })).toBeInTheDocument();
         expect(container.querySelector(".inbox")).toHaveAttribute("data-reading", "no");
+    });
+
+    it("reloads inbox tickets and counts after a saved status change and keeps the open ticket visible", async () => {
+        const details = (status) => ({ ticket: { ...record, status, description: "What happened" }, agent: null, answerBy: null, tags: [], conversation: [], otherTickets: [] });
+        let status = "open";
+        let inboxLoads = 0;
+        request.mockImplementation((method, path, body) => {
+            if (method === "GET" && path.startsWith("/inbox?")) {
+                inboxLoads += 1;
+                return Promise.resolve(reply(inboxLoads > 1 ? [] : [record], { unsolved: inboxLoads > 1 ? 0 : 7, nobody: 2, urgent: 3, pending: 2, due: 2 }));
+            }
+            if (method === "GET" && path === "/tickets/12/details") return Promise.resolve(details(status));
+            if (method === "GET" && path === "/agents") return Promise.resolve([]);
+            if (method === "POST" && path === "/tickets/12/status") { status = body.status; return Promise.resolve({}); }
+            return Promise.reject(new Error(`Unexpected request ${method} ${path}`));
+        });
+        const { container } = renderApp("/inbox?view=unsolved", { modules: [inboxModule] });
+        fireEvent.click(await screen.findByRole("link", { name: "Printer offline" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Mark as pending" }));
+        expect(await screen.findByText("Nothing here. Well done.")).toBeInTheDocument();
+        expect(screen.getByRole("heading", { level: 2, name: "Printer offline" })).toBeInTheDocument();
+        expect(container.querySelector(".inbox")).toHaveAttribute("data-reading", "yes");
+        expect(inboxLoads).toBe(2);
     });
 
     it("shows the empty state", async () => {
