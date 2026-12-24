@@ -1,4 +1,5 @@
 import { notFound, badRequest } from "../../shared/errors.js";
+import { recordChange } from "../history/index.js";
 import { readId, readText } from "../../shared/validation.js";
 
 export const tables = `
@@ -66,9 +67,11 @@ export function routes(api, db) {
         if (tags.length > 5) {
             throw badRequest("Use at most 5 tags");
         }
+        const previousText = tagsFor(id).join(", ");
         db.prepare("DELETE FROM ticket_tags WHERE ticketId = ?").run(id);
         const insert = db.prepare("INSERT INTO ticket_tags (ticketId, tag) VALUES (?, ?)");
         for (const tag of tags) insert.run(id, tag);
+        recordChange(db, id, "tags", previousText, tags.join(", "));
         response.json({ ticketId: id, tags });
     });
 }

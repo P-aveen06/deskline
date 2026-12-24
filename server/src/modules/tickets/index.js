@@ -1,4 +1,5 @@
 import { conflict, notFound } from "../../shared/errors.js";
+import { recordChange } from "../history/index.js";
 import { updateRow } from "../../shared/sql.js";
 import { readChoice, readChanges, readDate, readId, readText } from "../../shared/validation.js";
 
@@ -29,6 +30,7 @@ export function routes(api, db) {
         `).run(subject, requester, openedOn, priority, description);
         const ticket = db.prepare("SELECT id, subject, requester, openedOn, priority, description, status, solvedOn FROM tickets WHERE id = ?")
             .get(Number(result.lastInsertRowid));
+        recordChange(db, ticket.id, "opened", null, requester);
         response.status(201).json({ ...ticket });
     });
 
@@ -48,9 +50,13 @@ export function routes(api, db) {
             priority: (body, field) => readChoice(body, field, ["low", "normal", "high", "urgent"]),
             description: (body, field) => readText(body, field, { optional: true }),
         });
+        const previous = db.prepare("SELECT subject, requester, priority, description FROM tickets WHERE id = ?").get(id);
         const ticket = updateRow(db, "tickets", id, changes);
         if (ticket === undefined) {
             throw notFound("Ticket not found");
+        }
+        for (const field of Object.keys(changes)) {
+            recordChange(db, id, field, previous[field], ticket[field]);
         }
         response.json({ ...ticket });
     });
@@ -72,6 +78,7 @@ export function routes(api, db) {
         }
         const solvedOn = status === "solved" ? readDate(request.body, "date") : null;
         const updated = updateRow(db, "tickets", id, { status, solvedOn });
+        recordChange(db, id, "status", ticket.status, updated.status);
         response.json({ ...updated });
     });
 
