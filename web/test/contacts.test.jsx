@@ -14,7 +14,7 @@ beforeEach(() => request.mockReset());
 describe("Contacts module", () => {
     it("exports the ordered menu and route and opens from the menu", async () => {
         expect(contactsModule.menu).toEqual({ label: "Contacts", to: "/contacts", order: 80 });
-        expect(contactsModule.routes.map(({ path }) => path)).toEqual(["/contacts"]);
+        expect(contactsModule.routes.map(({ path }) => path)).toEqual(["/contacts", "/contacts/:id"]);
         request.mockResolvedValueOnce([]);
         renderApp("/", { modules: [contactsModule] });
         fireEvent.click(screen.getByRole("link", { name: "Contacts" }));
@@ -43,6 +43,56 @@ describe("Contacts module", () => {
         expect(within(table).getByText(dev.email)).toBeInTheDocument();
         expect(within(table).getByText(dev.company)).toBeInTheDocument();
         await waitFor(() => expect(request).toHaveBeenCalledWith("GET", "/contacts"));
+    });
+
+    it("opens contact details, saves edits while retaining values, and deletes the contact", async () => {
+        request.mockResolvedValueOnce([]).mockResolvedValueOnce({ ...dev, id: 7 }).mockResolvedValueOnce([{ ...dev, id: 7 }]).mockResolvedValueOnce({ ...dev, id: 7 }).mockResolvedValueOnce({ ...dev, company: "Contoso" }).mockResolvedValueOnce(undefined).mockResolvedValueOnce([]);
+        renderApp("/contacts", { modules: [contactsModule] });
+        await screen.findByText("No contacts yet");
+        for (const [label, value] of [["Contact name", dev.name], ["Email", dev.email], ["Company", dev.company], ["Phone", dev.phone]]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+        fireEvent.click(screen.getByRole("button", { name: "Add contact" }));
+        const link = await screen.findByRole("link", { name: dev.name });
+        expect(link).toHaveAttribute("href", "/contacts/7");
+        fireEvent.click(link);
+        expect(await screen.findByRole("heading", { name: dev.name })).toBeInTheDocument();
+        expect(screen.getByLabelText("Email")).toHaveValue(dev.email);
+        expect(screen.getByLabelText("Company")).toHaveValue(dev.company);
+        expect(screen.getByLabelText("Phone")).toHaveValue(dev.phone);
+        fireEvent.change(screen.getByLabelText("Contact name"), { target: { value: "Dev Shah Jr" } });
+        fireEvent.change(screen.getByLabelText("Company"), { target: { value: "Contoso" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        expect(await screen.findByText("Saved")).toBeInTheDocument();
+        expect(screen.getByLabelText("Company")).toHaveValue("Contoso");
+        expect(request).toHaveBeenCalledWith("PATCH", "/contacts/7", { name: "Dev Shah Jr", email: dev.email, company: "Contoso", phone: dev.phone });
+        fireEvent.click(screen.getByRole("button", { name: "Delete contact" }));
+        expect(await screen.findByRole("heading", { name: "Contacts" })).toBeInTheDocument();
+    });
+
+    it("shows rejected detail load, save, and delete requests and retains form values", async () => {
+        request.mockRejectedValueOnce(new Error("detail load failed"));
+        const failedLoad = renderApp("/contacts/7", { modules: [contactsModule] });
+        expect(await screen.findByRole("alert")).toHaveTextContent("detail load failed");
+        failedLoad.unmount();
+
+        request.mockReset().mockResolvedValueOnce(dev).mockRejectedValueOnce(new Error("update failed")).mockRejectedValueOnce(new Error("delete failed"));
+        renderApp("/contacts/1", { modules: [contactsModule] });
+        await screen.findByLabelText("Company");
+        fireEvent.change(screen.getByLabelText("Company"), { target: { value: "Contoso" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("update failed");
+        expect(screen.getByLabelText("Company")).toHaveValue("Contoso");
+        fireEvent.click(screen.getByRole("button", { name: "Delete contact" }));
+        expect(await screen.findByText("delete failed")).toBeInTheDocument();
+    });
+
+    it("shows the required-name API error without losing entered fields", async () => {
+        request.mockResolvedValueOnce(dev).mockRejectedValueOnce(new Error("name is required"));
+        renderApp("/contacts/1", { modules: [contactsModule] });
+        await screen.findByLabelText("Contact name");
+        fireEvent.change(screen.getByLabelText("Contact name"), { target: { value: "" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("name is required");
+        expect(screen.getByLabelText("Contact name")).toHaveValue("");
     });
 
     it("filters by name, email, and company and shows no-match state", async () => {
