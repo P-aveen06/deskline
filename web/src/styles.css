@@ -423,6 +423,10 @@ tbody tr:last-child td {
 .ticket-side .form { grid-template-columns: minmax(0, 1fr); padding: 0; border: 0 }
 .ticket-side ul { display: grid; gap: 0.375rem; margin: 0; padding: 0; list-style: none }
 
+.ticket-choices { display: grid; gap: 1rem; margin: 1.25rem 0 }
+.ticket-choices legend { margin-bottom: 0.375rem }
+.ticket-choices label.choice { padding: 0.25rem 0.75rem 0.25rem 0.5rem }
+
 @media (min-width: 60rem) {
     .ticket-columns { grid-template-columns: minmax(0, 1fr) 18rem; align-items: start }
 
