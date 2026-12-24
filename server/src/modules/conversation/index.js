@@ -1,4 +1,5 @@
 import { notFound } from "../../shared/errors.js";
+import { recordChange } from "../history/index.js";
 import { readChoice, readId, readText } from "../../shared/validation.js";
 
 export const tables = `
@@ -28,6 +29,7 @@ export function routes(api, db) {
             .run(ticketId, author, text);
         if (author === "requester" && ["pending", "solved"].includes(ticket.status)) {
             db.prepare("UPDATE tickets SET status = ?, solvedOn = ? WHERE id = ?").run("open", null, ticketId);
+            recordChange(db, ticketId, "status", ticket.status, "open");
         }
         const reply = db.prepare("SELECT id, ticketId, author, text FROM replies WHERE id = ?")
             .get(Number(result.lastInsertRowid));

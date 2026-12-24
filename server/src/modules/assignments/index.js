@@ -1,4 +1,5 @@
 import { notFound } from "../../shared/errors.js";
+import { recordChange } from "../history/index.js";
 import { readId, readWholeNumber } from "../../shared/validation.js";
 
 export const tables = `
@@ -55,6 +56,7 @@ export function routes(api, db) {
     const assignTicket = (request, response) => {
         const ticketId = readId(request.params, "id");
         findTicket(ticketId);
+        const previous = assignmentFor.get(ticketId);
         const agentId = readWholeNumber(request.body, "agentId", { min: 1 });
         const agent = db.prepare("SELECT id, name FROM agents WHERE id = ?").get(agentId);
         if (agent === undefined) {
@@ -64,6 +66,7 @@ export function routes(api, db) {
             INSERT INTO ticket_assignments (ticketId, agentId) VALUES (?, ?)
             ON CONFLICT(ticketId) DO UPDATE SET agentId = excluded.agentId
         `).run(ticketId, agentId);
+        recordChange(db, ticketId, "agent", previous.agentName, agent.name);
         response.json({ ticketId, agentId: agent.id, agentName: agent.name });
     };
     api.put("/tickets/:id/assignment", assignTicket);
@@ -78,7 +81,9 @@ export function routes(api, db) {
     api.delete("/tickets/:id/assignment", (request, response) => {
         const ticketId = readId(request.params, "id");
         findTicket(ticketId);
+        const previous = assignmentFor.get(ticketId);
         db.prepare("DELETE FROM ticket_assignments WHERE ticketId = ?").run(ticketId);
+        recordChange(db, ticketId, "agent", previous.agentName, null);
         response.status(204).end();
     });
 }
