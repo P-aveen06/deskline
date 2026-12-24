@@ -87,6 +87,13 @@ describe("Board module", () => {
         expect(await screen.findByRole("alert")).toHaveTextContent("Could not solve ticket");
     });
 
+    it("shows the solved-this-week count from tickets returned by the API", async () => {
+        const today = todayText();
+        load([{ ...ticket, status: "solved", solvedOn: today }]);
+        renderApp("/board", { modules: [boardModule] });
+        expect(await screen.findByText("Solved this week 1")).toBeInTheDocument();
+    });
+
     it("allows the card action region to wrap", async () => {
         load();
         renderApp("/board", { modules: [boardModule] });

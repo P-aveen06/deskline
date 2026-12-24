@@ -27,6 +27,12 @@ function BoardPage() {
     const [actionError, setActionError] = useState(null);
     const tickets = data?.tickets ?? [];
     const agents = data?.agents ?? [];
+    const today = todayText();
+    const day = new Date(`${today}T00:00:00`);
+    const weekStart = new Date(day);
+    weekStart.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+    const weekStartText = `${weekStart.getFullYear()}-${String(weekStart.getMonth() + 1).padStart(2, "0")}-${String(weekStart.getDate()).padStart(2, "0")}`;
+    const solvedThisWeek = tickets.filter((ticket) => ticket.status === "solved" && ticket.solvedOn >= weekStartText && ticket.solvedOn <= today).length;
 
     async function changeStatus(ticket, status) {
         setActionError(null);
@@ -52,6 +58,7 @@ function BoardPage() {
         <section>
             <h1>Board</h1>
             <Notice>{error?.message || actionError?.message}</Notice>
+            <p>Solved this week {solvedThisWeek}</p>
             {loading ? <p>Loading board…</p> : (
                 <div className="board">
                     {columns.map((column) => (
