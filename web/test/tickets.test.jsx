@@ -13,6 +13,11 @@ const details = { ticket, agent: null, answerBy: { dueOn: "2027-01-04", dueAt: "
 
 beforeEach(() => { request.mockReset(); });
 
+function mockAgentsFallback(method, path) {
+    if (method === "GET" && path === "/agents") return Promise.resolve([{ id: 7, name: "Ana Cruz" }]);
+    return null;
+}
+
 describe("Tickets module", () => {
     it("exports the ordered menu and route", () => {
         expect(ticketsModule.menu).toEqual({ label: "Tickets", to: "/tickets", order: 10 });
@@ -20,7 +25,7 @@ describe("Tickets module", () => {
     });
 
     it("shows the empty state, form fields, and default priority", async () => {
-        request.mockImplementation((method, path) => method === "GET" && path === "/tickets" ? Promise.resolve([]) : Promise.reject(new Error("Unexpected request")));
+        request.mockImplementation((method, path) => mockAgentsFallback(method, path) ?? (method === "GET" && path === "/tickets" ? Promise.resolve([]) : Promise.reject(new Error("Unexpected request"))));
         renderApp("/tickets", { modules: [ticketsModule] });
         expect(await screen.findByRole("heading", { name: "Tickets" })).toBeInTheDocument();
         expect(await screen.findByText("No tickets yet")).toBeInTheDocument();
@@ -30,7 +35,7 @@ describe("Tickets module", () => {
     });
 
     it("lists populated tickets with priority markup", async () => {
-        request.mockImplementation((method, path) => method === "GET" && path === "/tickets" ? Promise.resolve([ticket]) : Promise.reject(new Error("Unexpected request")));
+        request.mockImplementation((method, path) => mockAgentsFallback(method, path) ?? (method === "GET" && path === "/tickets" ? Promise.resolve([ticket]) : Promise.reject(new Error("Unexpected request"))));
         renderApp("/tickets", { modules: [ticketsModule] });
         const table = await screen.findByRole("table");
         for (const value of [ticket.subject, ticket.requester, ticket.openedOn, ticket.status]) expect(within(table).getByText(value)).toBeInTheDocument();
@@ -55,17 +60,17 @@ describe("Tickets module", () => {
     });
 
     it("links subjects to ticket details", async () => {
-        request.mockImplementation((method, path) => method === "GET" && path === "/tickets" ? Promise.resolve([ticket]) : Promise.reject(new Error("Unexpected request")));
+        request.mockImplementation((method, path) => mockAgentsFallback(method, path) ?? (method === "GET" && path === "/tickets" ? Promise.resolve([ticket]) : Promise.reject(new Error("Unexpected request"))));
         renderApp("/tickets", { modules: [ticketsModule] });
         expect(await screen.findByRole("link", { name: ticket.subject })).toHaveAttribute("href", "/tickets/1");
     });
 
     it("renders ticket detail in heading, conversation, then side panel order", async () => {
-        request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve({ ...details, conversation: [
+        request.mockImplementation((method, path) => mockAgentsFallback(method, path) ?? (method === "GET" && path === "/tickets/1/details" ? Promise.resolve({ ...details, conversation: [
             { id: 2, kind: "reply", author: "Support", text: "Try restarting" },
             { id: 3, kind: "reply", author: "Dev Shah", text: "I tried" },
             { id: 4, kind: "note", author: "Support", text: "Check logs" },
-        ] }) : Promise.reject(new Error("Unexpected request")));
+        ] }) : Promise.reject(new Error("Unexpected request"))));
         renderApp("/tickets/1", { modules: [ticketsModule] });
         const view = await screen.findByText("#1").then(() => document.querySelector(".ticket-view"));
         expect(view.querySelector("h1").textContent).toBe(ticket.subject);
@@ -76,14 +81,15 @@ describe("Tickets module", () => {
         expect(messages.map((message) => message.dataset.kind)).toEqual(["requester", "agent", "requester", "note"]);
         expect(view.querySelector(".ticket-columns").firstElementChild).toHaveClass("messages");
         expect(view.querySelector(".ticket-columns").lastElementChild).toHaveClass("ticket-side");
-        expect(screen.getByText("Nobody yet")).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "Nobody" })).toBeChecked();
+        expect(view.querySelector("dt").parentElement.textContent).not.toContain("Assigned to");
         expect(screen.getByText("2027-01-04, 13:00")).toBeInTheDocument();
         expect(screen.getByText("No other tickets")).toBeInTheDocument();
     });
 
     it("shows no description without an error notice and uses today's date", async () => {
         const noDescription = { ...details, ticket: { ...ticket, description: "" }, tags: [], otherTickets: [{ id: 2, subject: "Scanner is slow", status: "pending" }] };
-        request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve(noDescription) : Promise.reject(new Error("Unexpected request")));
+        request.mockImplementation((method, path) => mockAgentsFallback(method, path) ?? (method === "GET" && path === "/tickets/1/details" ? Promise.resolve(noDescription) : Promise.reject(new Error("Unexpected request"))));
         renderApp("/tickets/1", { modules: [ticketsModule] });
         expect(await screen.findByText("No description")).toBeInTheDocument();
         expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -94,7 +100,7 @@ describe("Tickets module", () => {
 
     it.each(["open", "pending", "solved"])("shows the correct actions for %s tickets", async (status) => {
         const record = { ...details, ticket: { ...ticket, status, solvedOn: status === "solved" ? "2027-01-06" : undefined }, answerBy: status === "open" ? details.answerBy : null };
-        request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve(record) : Promise.reject(new Error("Unexpected request")));
+        request.mockImplementation((method, path) => mockAgentsFallback(method, path) ?? (method === "GET" && path === "/tickets/1/details" ? Promise.resolve(record) : Promise.reject(new Error("Unexpected request"))));
         renderApp("/tickets/1", { modules: [ticketsModule] });
         expect(await screen.findAllByText(statusNames[status])).not.toHaveLength(0);
         expect(Boolean(screen.queryByRole("button", { name: "Mark as pending" }))).toBe(status === "open");
@@ -105,6 +111,8 @@ describe("Tickets module", () => {
     it("changes status, reloads details, and submits the selected solved date", async () => {
         let status = "open";
         request.mockImplementation((method, path, body) => {
+            if (mockAgentsFallback(method, path)) return mockAgentsFallback(method, path);
+            if (mockAgentsFallback(method, path)) return mockAgentsFallback(method, path);
             if (method === "GET" && path === "/tickets/1/details") return Promise.resolve({ ...details, ticket: { ...ticket, status, solvedOn: status === "solved" ? "2027-01-06" : undefined }, answerBy: status === "open" ? details.answerBy : null });
             if (method === "POST" && path === "/tickets/1/status") { status = body.status; return Promise.resolve({}); }
             return Promise.reject(new Error("Unexpected request"));
@@ -124,6 +132,8 @@ describe("Tickets module", () => {
 
     it("shows load and action failures", async () => {
         request.mockImplementation((method, path) => {
+            if (mockAgentsFallback(method, path)) return mockAgentsFallback(method, path);
+            if (mockAgentsFallback(method, path)) return mockAgentsFallback(method, path);
             if (method === "GET" && path === "/tickets/1/details") return Promise.reject(new Error("load failed"));
             return Promise.reject(new Error("status failed"));
         });
@@ -131,8 +141,55 @@ describe("Tickets module", () => {
         expect(await screen.findByRole("alert")).toHaveTextContent("load failed");
     });
 
+    it("changes priority and assignment choices, reports success, and reloads details", async () => {
+        let currentTicket = { ...ticket, priority: "normal" };
+        let currentAgent = null;
+        request.mockImplementation((method, path, body) => {
+            if (method === "GET" && path === "/agents") return Promise.resolve([{ id: 7, name: "Ana Cruz" }]);
+            if (method === "GET" && path === "/tickets/1/details") return Promise.resolve({ ...details, ticket: currentTicket, agent: currentAgent });
+            if (method === "PATCH" && path === "/tickets/1") { currentTicket = { ...currentTicket, ...body }; return Promise.resolve(currentTicket); }
+            if (method === "PUT" && path === "/tickets/1/assignment") { currentAgent = { id: body.agentId, name: "Ana Cruz" }; return Promise.resolve({}); }
+            if (method === "DELETE" && path === "/tickets/1/assignment") { currentAgent = null; return Promise.resolve({}); }
+            return Promise.reject(new Error("Unexpected request"));
+        });
+        renderApp("/tickets/1", { modules: [ticketsModule] });
+        await screen.findByText(ticket.subject);
+        expect(screen.getByRole("radio", { name: "Normal" })).toBeChecked();
+        expect(screen.getByRole("radio", { name: "Nobody" })).toBeChecked();
+        const statusButton = screen.getByRole("button", { name: "Mark as pending" });
+        const moreHeading = screen.getByRole("heading", { name: "More from Dev Shah" });
+        const choices = document.querySelector(".ticket-choices");
+        expect(statusButton.compareDocumentPosition(choices) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(choices.compareDocumentPosition(moreHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        fireEvent.click(screen.getByRole("radio", { name: "Urgent" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Priority changed from normal to urgent");
+        expect(screen.getByRole("radio", { name: "Urgent" })).toBeChecked();
+        expect(request).toHaveBeenCalledWith("PATCH", "/tickets/1", { priority: "urgent" });
+        await waitFor(() => expect(request.mock.calls.filter(([method, path]) => method === "GET" && path === "/tickets/1/details")).toHaveLength(2));
+        fireEvent.click(screen.getByRole("radio", { name: "Ana Cruz" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Assigned to Ana Cruz");
+        expect(request).toHaveBeenCalledWith("PUT", "/tickets/1/assignment", { agentId: 7 });
+        fireEvent.click(screen.getByRole("radio", { name: "Nobody" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Ana Cruz no longer has this ticket");
+        expect(request).toHaveBeenCalledWith("DELETE", "/tickets/1/assignment");
+    });
+
+    it("keeps the previous choice selected and shows API failures", async () => {
+        request.mockImplementation((method, path) => {
+            if (method === "GET" && path === "/agents") return Promise.resolve([]);
+            if (method === "GET" && path === "/tickets/1/details") return Promise.resolve({ ...details, ticket: { ...ticket, priority: "normal" } });
+            return Promise.reject(new Error("Priority update rejected"));
+        });
+        renderApp("/tickets/1", { modules: [ticketsModule] });
+        await screen.findByText(ticket.subject);
+        fireEvent.click(screen.getByRole("radio", { name: "Urgent" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Priority update rejected");
+        expect(screen.getByRole("radio", { name: "Normal" })).toBeChecked();
+        expect(screen.getByRole("radio", { name: "Urgent" })).not.toBeChecked();
+    });
+
     it("shows a Notice when a status click fails", async () => {
-        request.mockImplementation((method, path) => method === "GET" && path === "/tickets/1/details" ? Promise.resolve(details) : Promise.reject(new Error("status failed")));
+        request.mockImplementation((method, path) => mockAgentsFallback(method, path) ?? (method === "GET" && path === "/tickets/1/details" ? Promise.resolve(details) : Promise.reject(new Error("status failed"))));
         renderApp("/tickets/1", { modules: [ticketsModule] });
         await screen.findByText(ticket.subject);
         fireEvent.click(screen.getByRole("button", { name: "Mark as pending" }));
