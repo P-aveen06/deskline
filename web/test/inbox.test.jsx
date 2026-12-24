@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import inboxModule from "../src/modules/inbox/index.jsx";
 import { request } from "../src/api.js";
@@ -22,7 +22,7 @@ function reply(tickets = [record], counts = { unsolved: 7, nobody: 2, urgent: 3,
 describe("Inbox module", () => {
     it("exports its menu entry and route", () => {
         expect(inboxModule.menu).toEqual({ label: "Inbox", to: "/inbox", order: 5 });
-        expect(inboxModule.routes.map(({ path }) => path)).toEqual(["/inbox"]);
+        expect(inboxModule.routes.map(({ path }) => path)).toEqual(["/inbox", "/inbox/:id"]);
     });
 
     it("shows five views and counts, selecting the query view", async () => {
@@ -47,7 +47,7 @@ describe("Inbox module", () => {
         request.mockResolvedValue(reply(tickets));
         renderApp("/inbox", { modules: [inboxModule] });
         const list = await screen.findByRole("list");
-        expect(within(list).getAllByRole("link", { name: "Printer offline" })[0]).toHaveAttribute("href", "/tickets/12");
+        expect(within(list).getAllByRole("link", { name: "Printer offline" })[0]).toHaveAttribute("href", "/inbox/12?view=unsolved");
         expect(within(list).getByText("#12")).toBeInTheDocument();
         expect(within(list).getAllByText("Display remains blank")).toHaveLength(4);
         expect(within(list).getAllByText("high")[0]).toHaveAttribute("data-priority", "high");
@@ -55,6 +55,30 @@ describe("Inbox module", () => {
         expect(within(list).getAllByText("Ana Cruz")).toHaveLength(3);
         for (const due of ["waiting", `today, 13:00`, "late", "by 2027-01-08"]) expect([...list.querySelectorAll("[data-answer]")].some((element) => element.dataset.answer === due && element.textContent === due)).toBe(true);
         expect(within(list).getByText("Nobody yet")).toBeInTheDocument();
+    });
+
+    it("opens a ticket beside the list and preserves the selected view on return", async () => {
+        const details = { ticket: { ...record, description: "What happened" }, agent: null, answerBy: null, tags: [], conversation: [], otherTickets: [] };
+        request.mockImplementation((method, path) => {
+            if (method === "GET" && path.startsWith("/inbox?")) return Promise.resolve(reply());
+            if (method === "GET" && path === "/tickets/12/details") return Promise.resolve(details);
+            if (method === "GET" && path === "/agents") return Promise.resolve([]);
+            return Promise.reject(new Error("Unexpected request"));
+        });
+        const { container } = renderApp("/inbox?view=due", { modules: [inboxModule] });
+        const subject = await screen.findByRole("link", { name: "Printer offline" });
+        expect(subject).toHaveAttribute("href", "/inbox/12?view=due");
+        fireEvent.click(subject);
+        expect(await screen.findByText("What happened")).toBeInTheDocument();
+        const inbox = container.querySelector(".inbox");
+        expect(inbox).toHaveAttribute("data-reading", "yes");
+        expect(inbox.children[2]).toHaveClass("open-ticket");
+        expect(screen.getByRole("heading", { level: 2, name: "Printer offline" })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Printer offline" })).toHaveAttribute("aria-current", "true");
+        expect(screen.getByRole("link", { name: "Back to the list" })).toHaveAttribute("href", "/inbox?view=due");
+        fireEvent.click(screen.getByRole("link", { name: "Back to the list" }));
+        expect(await screen.findByRole("navigation", { name: "Views" })).toBeInTheDocument();
+        expect(container.querySelector(".inbox")).toHaveAttribute("data-reading", "no");
     });
 
     it("shows the empty state", async () => {

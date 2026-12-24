@@ -21,7 +21,7 @@ function messageLabel(kind, author, requester) {
     return author || requester;
 }
 
-export default function TicketView({ id, titleTag: Title = "h1" }) {
+export default function TicketView({ id, titleTag: Title = "h1", onChange }) {
     const { data, error, loading, reload } = useLoad(() => request("GET", `/tickets/${id}/details`), [id]);
     const [actionError, setActionError] = useState(null);
     const [success, setSuccess] = useState(null);
@@ -30,12 +30,14 @@ export default function TicketView({ id, titleTag: Title = "h1" }) {
         setSuccess(message);
         setActionError(null);
         reload();
+        onChange?.();
     }
 
     async function changeStatus(status, date) {
         setActionError(null);
         await request("POST", `/tickets/${id}/status`, status === "solved" ? { status, date } : { status });
         reload();
+        onChange?.();
     }
 
     if (loading) return <p>Loading ticket…</p>;

@@ -443,9 +443,17 @@ tbody tr:last-child td {
 .ticket-list p:nth-of-type(2) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .ticket-list p > :last-child:not(:first-child) { margin-left: auto }
 [data-answer="late"], [data-answer^="today"] { color: var(--danger); font-weight: 600 }
+.ticket-list li:has(a[aria-current="true"]) { background: var(--badge-bg); box-shadow: inset 3px 0 var(--accent) }
+.inbox[data-reading="yes"] > :is(.views, .ticket-list) { display: none }
+.ticket-view > h2 { margin: 0; font-size: 1.375rem; line-height: 1.15 }
 
 @media (min-width: 60rem) {
+    .app > main:has(.inbox) { max-width: 100rem }
     .inbox { grid-template-columns: 12rem minmax(0, 1fr); align-items: start }
+    .inbox[data-reading="yes"] { grid-template-columns: 11rem 17rem minmax(0, 1fr) }
+    .inbox[data-reading="yes"] > :is(.views, .ticket-list) { display: grid }
+    .back { display: none }
+    .inbox .ticket-columns { grid-template-columns: minmax(0, 1fr) 15rem }
     .views { display: grid }
     .ticket-columns { grid-template-columns: minmax(0, 1fr) 18rem; align-items: start }
 
