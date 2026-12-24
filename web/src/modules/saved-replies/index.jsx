@@ -68,7 +68,7 @@ function SavedRepliesPage() {
         <section>
             <h1>Saved replies</h1>
             <Notice>{error?.message || actionError?.message}</Notice>
-            {loading ? <p>Loading saved replies…</p> : <DataTable columns={columns} rows={replies} emptyText="No saved replies yet" />}
+            {loading ? <p>Loading saved replies…</p> : <DataTable columns={columns} rows={replies} emptyText="No saved replies yet" emptyHint="Save a text that you send again and again." />}
             <h2>Save a reply</h2>
             <Form initialValues={{ title: "", text: "" }} submitLabel="Save reply" onSubmit={saveReply}>
                 <Field label="Title" name="title" />

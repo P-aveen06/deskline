@@ -91,7 +91,7 @@ function ArticlesPage() {
     return <section>
         <h1>Articles</h1>
         <Notice>{error?.message || actionError?.message}</Notice>
-        {loading ? <p>Loading articles…</p> : <DataTable columns={columns} rows={articles} emptyText="No articles yet" />}
+        {loading ? <p>Loading articles…</p> : <DataTable columns={columns} rows={articles} emptyText="No articles yet" emptyHint="Write the answer to a question you hear often." />}
         <h2>Write an article</h2>
         <Form initialValues={{ title: "", body: "" }} submitLabel="Save article" onSubmit={saveArticle}>
             <Field label="Article title" name="title" />

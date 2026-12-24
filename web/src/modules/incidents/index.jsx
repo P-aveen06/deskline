@@ -58,7 +58,7 @@ function IncidentsPage() {
                 { header: "Impact", render: (incident) => incident.impact },
                 { header: "Status", render: (incident) => incident.status },
                 { header: "Started", render: (incident) => `${incident.startedOn} ${incident.startedAt}` },
-            ]} rows={incidents} emptyText="No incidents" />
+            ]} rows={incidents} emptyText="No incidents" emptyHint="Everything works. Report a problem with the form above." />
         </section>
     );
 }

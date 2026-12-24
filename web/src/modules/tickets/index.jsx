@@ -34,7 +34,7 @@ function TicketsPage() {
         <section>
             <h1>Tickets</h1>
             <Notice>{error?.message}</Notice>
-            {loading ? <p>Loading tickets…</p> : <DataTable columns={columns} rows={tickets} emptyText="No tickets yet" />}
+            {loading ? <p>Loading tickets…</p> : <DataTable columns={columns} rows={tickets} emptyText="No tickets yet" emptyHint="Write down the first request with the form below." />}
             <h2>New ticket</h2>
             <Form initialValues={{ subject: "", requester: "", openedOn: "", priority: "normal", description: "" }} submitLabel="Create ticket" onSubmit={createTicket}>
                 <Field label="Subject" name="subject" />
