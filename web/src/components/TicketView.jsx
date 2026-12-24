@@ -7,6 +7,7 @@ import Field from "./Field.jsx";
 import Form from "./Form.jsx";
 import Notice from "./Notice.jsx";
 import { statusNames } from "../status-names.js";
+import TicketHistory from "./TicketHistory.jsx";
 import { todayText } from "../today.js";
 
 function messageKind(message, requester) {
@@ -33,7 +34,7 @@ export default function TicketView({ id, titleTag: Title = "h1" }) {
     if (loading) return <p>Loading ticket…</p>;
     if (!data) return <Notice>{error?.message}</Notice>;
 
-    const { ticket, agent, answerBy, tags, conversation, otherTickets } = data;
+    const { ticket, agent, answerBy, tags, conversation, history = [], otherTickets } = data;
     const messages = [
         { id: "description", kind: "requester", author: ticket.requester, text: ticket.description || "No description", date: ticket.openedOn },
         ...conversation.map((message) => ({ ...message, kind: messageKind(message, ticket.requester) })),
@@ -52,6 +53,7 @@ export default function TicketView({ id, titleTag: Title = "h1" }) {
                             <p>{message.text}</p>
                         </article>
                     ))}
+                    <TicketHistory history={history} />
                 </div>
                 <aside className="ticket-side">
                     <h2>Details</h2>
