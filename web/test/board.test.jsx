@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import boardModule from "../src/modules/board/index.jsx";
+import { columnsBy } from "../src/modules/board/columns.js";
 import { request } from "../src/api.js";
 import { todayText } from "../src/today.js";
 import { renderApp } from "./support.jsx";
@@ -123,6 +124,26 @@ describe("Board module", () => {
         expect(await screen.findByText("Solved this week 1")).toBeInTheDocument();
     });
 
+    it("shows query-backed column navigation and falls back to status for unknown ways", async () => {
+        load();
+        renderApp("/board?by=unknown", { modules: [boardModule] });
+        expect((await screen.findAllByRole("heading", { level: 2 })).map((heading) => heading.textContent)).toEqual(["New", "Working", "Waiting", "Solved"]);
+        expect(screen.getByRole("link", { name: "By status" })).toHaveAttribute("aria-current", "true");
+        fireEvent.click(screen.getByRole("link", { name: "By priority" }));
+        expect(await screen.findByRole("heading", { name: "Urgent" })).toBeInTheDocument();
+        expect(window.location.search).toBe("?by=priority");
+        expect(screen.getByRole("link", { name: "By priority" })).toHaveAttribute("aria-current", "true");
+    });
+
+    it("keeps status-based card actions in the priority view", async () => {
+        const prioritized = { ...ticket, priority: "high" };
+        load([prioritized]);
+        request.mockResolvedValueOnce({}).mockResolvedValueOnce([{ ...prioritized, status: "solved" }]).mockResolvedValueOnce([agent]).mockResolvedValueOnce({ agentName: null });
+        renderApp("/board?by=priority", { modules: [boardModule] });
+        fireEvent.click(await screen.findByRole("button", { name: "Solve Printer offline" }));
+        await waitFor(() => expect(request).toHaveBeenCalledWith("POST", "/tickets/4/status", { status: "solved", date: todayText() }));
+    });
+
     it("allows the card action region to wrap", async () => {
         load();
         renderApp("/board", { modules: [boardModule] });
@@ -131,5 +152,32 @@ describe("Board module", () => {
         expect(actions).toHaveClass("card-actions");
         expect(actions.querySelectorAll("button").length).toBeGreaterThan(0);
         expect(actions).toHaveClass("card-actions");
+    });
+    it("returns status columns with expected ticket counts", () => {
+        const tickets = [
+            { id: 1, status: "open", agentName: null },
+            { id: 2, status: "open", agentName: "Ana Cruz" },
+            { id: 3, status: "pending" },
+            { id: 4, status: "solved" },
+        ];
+        const columns = columnsBy.status(tickets, []);
+        expect(columns.map(({ title }) => title)).toEqual(["New", "Working", "Waiting", "Solved"]);
+        expect(columns.map(({ tickets: items }) => items.map(({ id }) => id))).toEqual([[1], [2], [3], [4]]);
+    });
+
+    it("returns person and priority columns with counts, including empty agents and excluding solved tickets", () => {
+        const tickets = [
+            { id: 1, status: "open", agentName: null, priority: "high" },
+            { id: 2, status: "open", agentName: "Ana Cruz", priority: "urgent" },
+            { id: 3, status: "pending", agentName: null, priority: "low" },
+            { id: 4, status: "solved", agentName: "Ana Cruz", priority: "normal" },
+        ];
+        const agents = [{ id: 8, name: "Ana Cruz" }, { id: 9, name: "No tickets" }];
+        const person = columnsBy.person(tickets, agents);
+        expect(person.map(({ title }) => title)).toEqual(["Nobody yet", "Ana Cruz", "No tickets"]);
+        expect(person.map(({ tickets: items }) => items.map(({ id }) => id))).toEqual([[1, 3], [2], []]);
+        const priority = columnsBy.priority(tickets, agents);
+        expect(priority.map(({ title }) => title)).toEqual(["Urgent", "High", "Normal", "Low"]);
+        expect(priority.map(({ tickets: items }) => items.map(({ id }) => id))).toEqual([[2], [1], [], [3]]);
     });
 });

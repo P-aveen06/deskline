@@ -1,25 +1,25 @@
 import { useState } from "react";
+import { useLocation } from "react-router";
 import { useLoad } from "../../hooks/use-load.js";
 import { request } from "../../api.js";
 import Notice from "../../components/Notice.jsx";
 import { todayText } from "../../today.js";
 import BoardCard from "./BoardCard.jsx";
+import BoardLinks from "./BoardLinks.jsx";
+import { columnsBy } from "./columns.js";
 
-const columns = [
-    { status: "new", title: "New" },
-    { status: "working", title: "Working" },
-    { status: "waiting", title: "Waiting" },
-    { status: "solved", title: "Solved" },
-];
+const ways = ["status", "person", "priority"];
 
-function ticketsForColumn(tickets, status) {
-    if (status === "new") return tickets.filter((ticket) => ticket.status === "open" && !ticket.agentName);
-    if (status === "working") return tickets.filter((ticket) => ticket.status === "open" && ticket.agentName);
-    if (status === "waiting") return tickets.filter((ticket) => ticket.status === "pending");
-    return tickets.filter((ticket) => ticket.status === status);
+function stageForTicket(ticket) {
+    if (ticket.status === "pending") return "waiting";
+    if (ticket.status === "solved") return "solved";
+    return ticket.agentName ? "working" : "new";
 }
 
 function BoardPage() {
+    const location = useLocation();
+    const requestedWay = new URLSearchParams(location.search).get("by");
+    const way = ways.includes(requestedWay) ? requestedWay : "status";
     const { data, error, loading, reload } = useLoad(async () => {
         const [tickets, agents] = await Promise.all([request("GET", "/tickets"), request("GET", "/agents")]);
         const assignedTickets = await Promise.all(tickets.map(async (ticket) => {
@@ -61,16 +61,17 @@ function BoardPage() {
     return (
         <section>
             <h1>Board</h1>
+            <BoardLinks way={way} />
             <Notice>{error?.message || actionError?.message}</Notice>
             <p>Solved this week {solvedThisWeek}</p>
             {loading ? <p>Loading board…</p> : (
                 <div className="board">
-                    {columns.map((column) => (
-                        <section key={column.status}>
+                    {columnsBy[way](tickets, agents).map((column) => (
+                        <section key={column.name}>
                             <h2>{column.title}</h2>
                             <ul className="ticket-list">
-                                {ticketsForColumn(tickets, column.status).map((ticket) => (
-                                    <BoardCard key={ticket.id} ticket={ticket} stage={column.status} agents={agents} onStatus={changeStatus} onAssign={assign} />
+                                {column.tickets.map((ticket) => (
+                                    <BoardCard key={ticket.id} ticket={ticket} stage={stageForTicket(ticket)} agents={agents} onStatus={changeStatus} onAssign={assign} />
                                 ))}
                             </ul>
                         </section>
