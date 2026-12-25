@@ -43,7 +43,10 @@ describe("Equipment module", () => {
         expect(within(table).getByText(laptop.tag)).toBeInTheDocument();
         expect(within(table).getByText(laptop.model)).toBeInTheDocument();
         expect(within(table).getByText("In the cupboard")).toBeInTheDocument();
-        await waitFor(() => expect(request).toHaveBeenCalledWith("GET", "/equipment"));
+        await waitFor(() => expect(request).toHaveBeenNthCalledWith(3, "GET", "/equipment"));
+        expect(request).toHaveBeenNthCalledWith(1, "GET", "/equipment");
+        expect(request).toHaveBeenNthCalledWith(2, "POST", "/equipment", { tag: laptop.tag, model: laptop.model, kind: "Laptop" });
+        expect(request).toHaveBeenCalledTimes(3);
         view.unmount();
         request.mockResolvedValueOnce([laptop]);
         renderApp("/equipment", { modules: [equipmentModule] });
@@ -61,7 +64,10 @@ describe("Equipment module", () => {
             fireEvent.change(screen.getByLabelText("Tag"), { target: { value: laptop.tag } });
             fireEvent.change(screen.getByLabelText("Model"), { target: { value: laptop.model } });
             fireEvent.click(screen.getByRole("button", { name: "Add item" }));
-            await waitFor(() => expect(request).toHaveBeenCalledWith("POST", "/equipment", { tag: laptop.tag, model: laptop.model, kind }));
+            await waitFor(() => expect(request).toHaveBeenNthCalledWith(3, "GET", "/equipment"));
+            expect(request).toHaveBeenNthCalledWith(1, "GET", "/equipment");
+            expect(request).toHaveBeenNthCalledWith(2, "POST", "/equipment", { tag: laptop.tag, model: laptop.model, kind });
+            expect(request).toHaveBeenCalledTimes(3);
             view.unmount();
         }
     });
@@ -78,11 +84,34 @@ describe("Equipment module", () => {
         expect(screen.getByLabelText("Model")).toHaveValue(laptop.model);
         fireEvent.click(screen.getByRole("button", { name: "Add item" }));
         expect(await screen.findByRole("alert")).toHaveTextContent("Tag already used");
+        expect(screen.getByLabelText("Tag")).toHaveValue(laptop.tag);
+        expect(screen.getByLabelText("Model")).toHaveValue(laptop.model);
+        expect(request).toHaveBeenCalledTimes(3);
+        expect(request).toHaveBeenNthCalledWith(1, "GET", "/equipment");
+        expect(request).toHaveBeenNthCalledWith(2, "POST", "/equipment", { tag: laptop.tag, model: laptop.model, kind: "Laptop" });
+        expect(request).toHaveBeenNthCalledWith(3, "POST", "/equipment", { tag: laptop.tag, model: laptop.model, kind: "Laptop" });
     });
 
-    it("shows rejected list and submit requests without losing form values", async () => {
+    it("shows a rejected submit request and retains entered values", async () => {
+        request.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("equipment save failed"));
+        renderApp("/equipment", { modules: [equipmentModule] });
+        await screen.findByText("No equipment yet");
+        fireEvent.change(screen.getByLabelText("Tag"), { target: { value: laptop.tag } });
+        fireEvent.change(screen.getByLabelText("Model"), { target: { value: laptop.model } });
+        fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("equipment save failed");
+        expect(screen.getByLabelText("Tag")).toHaveValue(laptop.tag);
+        expect(screen.getByLabelText("Model")).toHaveValue(laptop.model);
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(request).toHaveBeenNthCalledWith(1, "GET", "/equipment");
+        expect(request).toHaveBeenNthCalledWith(2, "POST", "/equipment", { tag: laptop.tag, model: laptop.model, kind: "Laptop" });
+    });
+
+    it("shows rejected list requests", async () => {
         request.mockRejectedValueOnce(new Error("equipment load failed"));
         renderApp("/equipment", { modules: [equipmentModule] });
         expect(await screen.findByRole("alert")).toHaveTextContent("equipment load failed");
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(request).toHaveBeenCalledWith("GET", "/equipment");
     });
 });
