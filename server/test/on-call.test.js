@@ -49,6 +49,60 @@ test("POST /api/on-call validates person and dates and allows valid boundaries",
     assert.equal((await create(request, { person: "Valid", firstDay: "2027-05-01", lastDay: "2027-05-02" })).status, 201);
 });
 
+test("GET /api/on-call/day returns covered dates inclusively and null when uncovered", async (t) => {
+    const request = await startApp(t);
+    await create(request);
+    for (const date of ["2027-01-04", "2027-01-05", "2027-01-10"]) {
+        assert.deepEqual(await request("GET", `/api/on-call/day?date=${date}`), {
+            status: 200, body: { date, person: "Asha Rao" },
+        });
+    }
+    assert.deepEqual(await request("GET", "/api/on-call/day?date=2027-01-11"), {
+        status: 200, body: { date: "2027-01-11", person: null },
+    });
+    assert.deepEqual(await request("GET", "/api/on-call/day"), { status: 400, body: { error: "date is required" } });
+    assert.deepEqual(await request("GET", "/api/on-call/day?date=2027-02-30"), {
+        status: 400, body: { error: "date must be a real date like 2027-01-31" },
+    });
+});
+
+test("GET /api/on-call/gaps reports inclusive leading and trailing free periods", async (t) => {
+    const request = await startApp(t);
+    await create(request);
+    assert.deepEqual(await request("GET", "/api/on-call/gaps?from=2027-01-01&to=2027-01-12"), {
+        status: 200,
+        body: [
+            { firstDay: "2027-01-01", lastDay: "2027-01-03", days: 3 },
+            { firstDay: "2027-01-11", lastDay: "2027-01-12", days: 2 },
+        ],
+    });
+});
+
+test("GET /api/on-call/gaps returns whole-range and empty results", async (t) => {
+    const request = await startApp(t);
+    assert.deepEqual(await request("GET", "/api/on-call/gaps?from=2027-01-01&to=2027-01-12"), {
+        status: 200, body: [{ firstDay: "2027-01-01", lastDay: "2027-01-12", days: 12 }],
+    });
+    await create(request, { firstDay: "2027-01-01", lastDay: "2027-01-12" });
+    assert.deepEqual(await request("GET", "/api/on-call/gaps?from=2027-01-01&to=2027-01-12"), { status: 200, body: [] });
+});
+
+test("GET /api/on-call/gaps validates required, real, and ordered dates", async (t) => {
+    const request = await startApp(t);
+    const checks = [
+        ["/api/on-call/gaps?to=2027-01-12", "from is required"],
+        ["/api/on-call/gaps?from=2027-02-30&to=2027-01-12", "from must be a real date like 2027-01-31"],
+        ["/api/on-call/gaps?from=2027-01-01&to=2027-02-30", "to must be a real date like 2027-01-31"],
+        ["/api/on-call/gaps?from=2027-01-12&to=2027-01-01", "from must not be after to"],
+    ];
+    for (const [path, error] of checks) {
+        assert.deepEqual(await request("GET", path), { status: 400, body: { error } });
+    }
+    assert.deepEqual(await request("GET", "/api/on-call/gaps?from=2027-01-01&to=2027-01-12"), {
+        status: 200, body: [{ firstDay: "2027-01-01", lastDay: "2027-01-12", days: 12 }],
+    });
+});
+
 test("DELETE /api/on-call/:id deletes a shift and reports missing shifts", async (t) => {
     const request = await startApp(t);
     const created = await create(request);
