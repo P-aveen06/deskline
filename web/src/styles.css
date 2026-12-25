@@ -511,6 +511,12 @@ tbody tr:last-child td {
     font-weight: 700;
 }
 
+.board-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+}
+
 @media (min-width: 60rem) {
     .inbox { grid-template-columns: 12rem minmax(0, 1fr); align-items: start }
     .inbox-content { grid-template-columns: minmax(15rem, 0.8fr) minmax(0, 1.2fr); align-items: start }

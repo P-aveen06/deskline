@@ -135,6 +135,39 @@ describe("Board module", () => {
         expect(screen.getByRole("link", { name: "By priority" })).toHaveAttribute("aria-current", "true");
     });
 
+    it("groups person and column navigation and preserves the other selection", async () => {
+        load();
+        renderApp("/board?by=priority&who=8", { modules: [boardModule] });
+        await screen.findByRole("heading", { name: "Urgent" });
+        const group = document.querySelector(".board-links");
+        expect(group).toBeInTheDocument();
+        expect(within(group).getByRole("navigation", { name: "Columns" })).toBeInTheDocument();
+        expect(within(group).getByRole("navigation", { name: "People" })).toBeInTheDocument();
+        expect(within(group).getAllByRole("link").map((link) => link.textContent)).toEqual(["By status", "By person", "By priority", "Everybody", "Nobody yet", "Ana Cruz"]);
+        expect(screen.getByRole("link", { name: "By priority" })).toHaveAttribute("aria-current", "true");
+        expect(screen.getByRole("link", { name: "Ana Cruz" })).toHaveAttribute("aria-current", "true");
+        expect(screen.getByRole("link", { name: "Nobody yet" })).toHaveAttribute("href", "/board?by=priority&who=nobody");
+        fireEvent.click(screen.getByRole("link", { name: "By status" }));
+        expect(window.location.search).toBe("?by=status&who=8");
+    });
+
+    it("filters tickets and title counts for all, nobody, and one agent", async () => {
+        const lamp = { id: 5, subject: "Lamp flickers", requester: "Requester Beta", status: "open", agentName: "Ana Cruz" };
+        const printer = { ...ticket, agentName: null };
+        load([printer, lamp]);
+        renderApp("/board?by=status&who=nobody", { modules: [boardModule] });
+        expect(await screen.findByRole("link", { name: "Printer offline" })).toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: "Lamp flickers" })).not.toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "New" })).toHaveAttribute("title", "New 1");
+        fireEvent.click(screen.getByRole("link", { name: "Ana Cruz" }));
+        expect(await screen.findByRole("link", { name: "Lamp flickers" })).toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: "Printer offline" })).not.toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "Working" })).toHaveAttribute("title", "Working 1");
+        fireEvent.click(screen.getByRole("link", { name: "Everybody" }));
+        expect(await screen.findByRole("link", { name: "Printer offline" })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Lamp flickers" })).toBeInTheDocument();
+    });
+
     it("keeps status-based card actions in the priority view", async () => {
         const prioritized = { ...ticket, priority: "high" };
         load([prioritized]);

@@ -20,6 +20,7 @@ function BoardPage() {
     const location = useLocation();
     const requestedWay = new URLSearchParams(location.search).get("by");
     const way = ways.includes(requestedWay) ? requestedWay : "status";
+    const requestedWho = new URLSearchParams(location.search).get("who");
     const { data, error, loading, reload } = useLoad(async () => {
         const [tickets, agents] = await Promise.all([request("GET", "/tickets"), request("GET", "/agents")]);
         const assignedTickets = await Promise.all(tickets.map(async (ticket) => {
@@ -29,8 +30,13 @@ function BoardPage() {
         return { tickets: assignedTickets, agents };
     }, []);
     const [actionError, setActionError] = useState(null);
-    const tickets = data?.tickets ?? [];
+    const allTickets = data?.tickets ?? [];
     const agents = data?.agents ?? [];
+    const who = requestedWho === "nobody" || agents.some((agent) => String(agent.id) === requestedWho) ? requestedWho : "all";
+    const selectedAgent = agents.find((agent) => String(agent.id) === who);
+    let tickets = allTickets;
+    if (who === "nobody") tickets = allTickets.filter((ticket) => !ticket.agentName);
+    if (selectedAgent) tickets = allTickets.filter((ticket) => ticket.agentName === selectedAgent.name);
     const today = todayText();
     const day = new Date(`${today}T00:00:00`);
     const weekStart = new Date(day);
@@ -61,14 +67,14 @@ function BoardPage() {
     return (
         <section>
             <h1>Board</h1>
-            <BoardLinks way={way} />
+            <BoardLinks way={way} who={who} agents={agents} whoExplicit={requestedWho !== null} />
             <Notice>{error?.message || actionError?.message}</Notice>
             <p>Solved this week {solvedThisWeek}</p>
             {loading ? <p>Loading board…</p> : (
                 <div className="board">
                     {columnsBy[way](tickets, agents).map((column) => (
                         <section key={column.name}>
-                            <h2>{column.title}</h2>
+                            <h2 title={`${column.title} ${column.tickets.length}`}>{column.title}</h2>
                             <ul className="ticket-list">
                                 {column.tickets.map((ticket) => (
                                     <BoardCard key={ticket.id} ticket={ticket} stage={stageForTicket(ticket)} agents={agents} onStatus={changeStatus} onAssign={assign} />
