@@ -53,6 +53,69 @@ test("equipment requires tag and model and rejects case-insensitive duplicate ta
     });
 });
 
+test("hand-out and take-back track the active holder and reject invalid assignment transitions", async (t) => {
+    const request = await startApp(t);
+    const created = await create(request);
+    const id = created.body.id;
+    assert.deepEqual(await request("POST", `/api/equipment/${id}/hand-out`, { person: "Dev Shah", date: "2027-01-04" }), {
+        status: 200, body: { ...created.body, holder: "Dev Shah" },
+    });
+    assert.deepEqual(await request("POST", `/api/equipment/${id}/hand-out`, { person: "Mina Patel", date: "2027-01-05" }), {
+        status: 409, body: { error: "Somebody already has this item" },
+    });
+    assert.deepEqual(await request("POST", `/api/equipment/${id}/take-back`, { date: "2027-01-03" }), {
+        status: 400, body: { error: "date must not be before the hand-out" },
+    });
+    assert.deepEqual(await request("POST", `/api/equipment/${id}/take-back`, { date: "2027-01-20" }), {
+        status: 200, body: { ...created.body, holder: null },
+    });
+    assert.deepEqual(await request("POST", `/api/equipment/${id}/take-back`, { date: "2027-01-21" }), {
+        status: 409, body: { error: "Nobody has this item" },
+    });
+});
+
+test("history is empty initially and returned latest-first with active holder data", async (t) => {
+    const request = await startApp(t);
+    const created = await create(request);
+    const id = created.body.id;
+    assert.deepEqual(await request("GET", `/api/equipment/${id}/history`), { status: 200, body: [] });
+    await request("POST", `/api/equipment/${id}/hand-out`, { person: "Dev Shah", date: "2027-01-04" });
+    await request("POST", `/api/equipment/${id}/take-back`, { date: "2027-01-20" });
+    await request("POST", `/api/equipment/${id}/hand-out`, { person: "Mina Patel", date: "2027-01-21" });
+    assert.deepEqual(await request("GET", `/api/equipment/${id}/history`), { status: 200, body: [
+        { person: "Mina Patel", fromDate: "2027-01-21", toDate: null },
+        { person: "Dev Shah", fromDate: "2027-01-04", toDate: "2027-01-20" },
+    ] });
+    assert.equal((await request("GET", `/api/equipment/${id}`)).body.holder, "Mina Patel");
+    assert.equal((await request("GET", "/api/equipment")).body[0].holder, "Mina Patel");
+});
+
+test("hand-out and take-back validate person and dates", async (t) => {
+    const request = await startApp(t);
+    const created = await create(request);
+    const id = created.body.id;
+    assert.deepEqual(await request("POST", `/api/equipment/${id}/hand-out`, { person: " ", date: "2027-01-04" }), {
+        status: 400, body: { error: "person is required" },
+    });
+    assert.equal((await request("POST", `/api/equipment/${id}/hand-out`, { person: "Dev", date: "not-a-date" })).status, 400);
+    assert.equal((await request("POST", `/api/equipment/${id}/take-back`, { date: "not-a-date" })).status, 400);
+    assert.equal((await request("POST", `/api/equipment/${id}/hand-out`, { person: "Dev Shah", date: "2027-01-04" })).status, 200);
+    assert.equal((await request("POST", `/api/equipment/${id}/take-back`, { date: "2027-01-20" })).status, 200);
+});
+
+test("assignment and history routes report a missing item", async (t) => {
+    const request = await startApp(t);
+    assert.deepEqual(await request("POST", "/api/equipment/999/hand-out", { person: "Dev Shah", date: "2027-01-04" }), {
+        status: 404, body: { error: "Item not found" },
+    });
+    assert.deepEqual(await request("POST", "/api/equipment/999/take-back", { date: "2027-01-20" }), {
+        status: 404, body: { error: "Item not found" },
+    });
+    assert.deepEqual(await request("GET", "/api/equipment/999/history"), {
+        status: 404, body: { error: "Item not found" },
+    });
+});
+
 test("GET /api/equipment/:id retrieves an item or reports a missing item", async (t) => {
     const request = await startApp(t);
     const created = await create(request);
