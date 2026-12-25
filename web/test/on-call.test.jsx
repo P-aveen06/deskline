@@ -28,6 +28,49 @@ describe("On call module", () => {
         expect(screen.getByText("No shifts planned")).toBeInTheDocument();
     });
 
+    it("shows both shift and free-day forms", () => {
+        request.mockResolvedValue([]);
+        renderApp("/on-call", { modules: [onCallModule] });
+        for (const label of ["Person", "First day", "Last day", "Check from", "Check to"]) expect(screen.getByLabelText(label)).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Add shift" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Find free days" })).toBeInTheDocument();
+    });
+
+    it("shows uncovered intervals before and after a shift", async () => {
+        request.mockImplementation((method, path = "") => {
+            if (method === "POST") return Promise.resolve({});
+            if (path.startsWith("/on-call/gaps")) return Promise.resolve([
+                { firstDay: "2027-01-01", lastDay: "2027-01-03", days: 3 },
+                { firstDay: "2027-01-11", lastDay: "2027-01-12", days: 2 },
+            ]);
+            return Promise.resolve([shift]);
+        });
+        renderApp("/on-call", { modules: [onCallModule] });
+        enterShift();
+        await screen.findByText("Asha Rao");
+        fireEvent.change(screen.getByLabelText("Check from"), { target: { value: "2027-01-01" } });
+        fireEvent.change(screen.getByLabelText("Check to"), { target: { value: "2027-01-12" } });
+        fireEvent.click(screen.getByRole("button", { name: "Find free days" }));
+        expect(await screen.findByText("2027-01-01 to 2027-01-03 is free")).toBeInTheDocument();
+        expect(screen.getByText("2027-01-11 to 2027-01-12 is free")).toBeInTheDocument();
+    });
+
+    it("shows full coverage, validates required dates, and retains check dates on API failure", async () => {
+        request.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("from is required")).mockResolvedValueOnce([]);
+        renderApp("/on-call", { modules: [onCallModule] });
+        fireEvent.click(screen.getByRole("button", { name: "Find free days" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("from is required");
+        fireEvent.change(screen.getByLabelText("Check from"), { target: { value: "2027-01-01" } });
+        fireEvent.change(screen.getByLabelText("Check to"), { target: { value: "2027-01-12" } });
+        fireEvent.click(screen.getByRole("button", { name: "Find free days" }));
+        expect(await screen.findByText("Every day is covered")).toBeInTheDocument();
+        request.mockRejectedValueOnce(new Error("gaps failed"));
+        fireEvent.click(screen.getByRole("button", { name: "Find free days" }));
+        expect(await screen.findByText("gaps failed")).toBeInTheDocument();
+        expect(screen.getByLabelText("Check from")).toHaveValue("2027-01-01");
+        expect(screen.getByLabelText("Check to")).toHaveValue("2027-01-12");
+    });
+
     it("shows the shift fields and submit button", () => {
         request.mockResolvedValue([]);
         renderApp("/on-call", { modules: [onCallModule] });

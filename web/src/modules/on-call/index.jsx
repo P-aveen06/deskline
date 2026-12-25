@@ -16,11 +16,17 @@ function shiftDays(firstDay, lastDay) {
 function OnCallPage() {
     const { data: shifts = [], error, loading, reload } = useLoad(() => request("GET", "/on-call"), []);
     const [actionError, setActionError] = useState(null);
+    const [gaps, setGaps] = useState(null);
 
     async function addShift(values) {
         setActionError(null);
         await request("POST", "/on-call", values);
         reload();
+    }
+
+    async function findGaps(values) {
+        const result = await request("GET", `/on-call/gaps?from=${encodeURIComponent(values.from)}&to=${encodeURIComponent(values.to)}`);
+        setGaps(result);
     }
 
     async function deleteShift(shift) {
@@ -31,6 +37,13 @@ function OnCallPage() {
         } catch (failure) {
             setActionError(failure);
         }
+    }
+
+    let gapResults = null;
+    if (gaps !== null) {
+        gapResults = gaps.length === 0
+            ? <p>Every day is covered</p>
+            : <DataTable columns={[{ header: "Free dates", render: (gap) => `${gap.firstDay} to ${gap.lastDay} is free` }]} rows={gaps} />;
     }
 
     const columns = [
@@ -50,6 +63,11 @@ function OnCallPage() {
                 <Field label="First day" name="firstDay" type="date" required />
                 <Field label="Last day" name="lastDay" type="date" required />
             </Form>
+            <Form initialValues={{ from: "", to: "" }} submitLabel="Find free days" onSubmit={findGaps} resetOnSubmit={false}>
+                <Field label="Check from" name="from" type="date" required />
+                <Field label="Check to" name="to" type="date" required />
+            </Form>
+            {gapResults}
         </section>
     );
 }
