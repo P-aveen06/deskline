@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { badRequest, conflict, notFound } from "../src/shared/errors.js";
 import {
+    readBoolean,
     readChanges,
     readChoice,
     readDate,
@@ -17,6 +18,14 @@ test("error helpers carry the 4xx status and message", () => {
     assert.equal(badRequest("bad").message, "bad");
     assert.equal(notFound("gone").status, 404);
     assert.equal(conflict("taken").status, 409);
+});
+
+test("readBoolean accepts only true and false", () => {
+    assert.equal(readBoolean({ helpful: true }, "helpful"), true);
+    assert.equal(readBoolean({ helpful: false }, "helpful"), false);
+    for (const body of [{}, { helpful: null }, { helpful: "yes" }, { helpful: 1 }]) {
+        assert.throws(() => readBoolean(body, "helpful"), { status: 400, message: "helpful must be true or false" });
+    }
 });
 
 test("readText returns the trimmed text", () => {

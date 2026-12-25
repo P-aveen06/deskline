@@ -56,6 +56,14 @@ export function readText(body, field, { optional = false } = {}) {
     });
 }
 
+export function readBoolean(body, field) {
+    const value = fieldsOf(body)[field];
+    if (typeof value !== "boolean") {
+        throw badRequest(`${field} must be true or false`);
+    }
+    return value;
+}
+
 export function readWholeNumber(body, field, { min, max, optional = false } = {}) {
     return readPresent(body, field, optional, (value) => {
         if (!Number.isSafeInteger(value)) {
