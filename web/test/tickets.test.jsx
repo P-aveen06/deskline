@@ -243,7 +243,7 @@ describe("Tickets module", () => {
             if (method === "GET" && path === "/tickets/1/details") return Promise.resolve(details);
             return mockAgentsFallback(method, path) ?? Promise.reject(new Error("Unexpected request"));
         });
-        renderApp("/inbox", { modules: [inboxModule] });
+        renderApp("/inbox/1", { modules: [inboxModule] });
         expect(await screen.findByRole("link", { name: ticket.subject })).toBeInTheDocument();
         expect(await screen.findByRole("region", { name: "Write" })).toBeInTheDocument();
         expect(screen.getByLabelText("Message")).toBeInTheDocument();
