@@ -1,3 +1,4 @@
+import { Link, useParams } from "react-router";
 import { request } from "../../api.js";
 import { useLoad } from "../../hooks/use-load.js";
 import DataTable from "../../components/DataTable.jsx";
@@ -17,7 +18,7 @@ function EquipmentPage() {
     }
 
     const columns = [
-        { header: "Tag", render: (item) => item.tag },
+        { header: "Tag", render: (item) => <Link to={`/equipment/${item.id}`}>{item.tag}</Link> },
         { header: "Kind", render: (item) => item.kind },
         { header: "Model", render: (item) => item.model },
         { header: "Holder", render: (item) => item.holder || "In the cupboard" },
@@ -38,7 +39,60 @@ function EquipmentPage() {
     );
 }
 
+function EquipmentDetailPage() {
+    const { id } = useParams();
+    const { data: item, error: itemError, loading: itemLoading, reload: reloadItem } = useLoad(() => request("GET", `/equipment/${id}`), [id]);
+    const { data: history = [], error: historyError, loading: historyLoading, reload: reloadHistory } = useLoad(() => request("GET", `/equipment/${id}/history`), [id]);
+
+    async function handOut(values) {
+        if (!values.person.trim()) throw new Error("person is required");
+        await request("POST", `/equipment/${id}/hand-out`, { person: values.person, date: values.date });
+        reloadItem();
+        reloadHistory();
+    }
+
+    async function takeBack(values) {
+        await request("POST", `/equipment/${id}/take-back`, { date: values.date });
+        reloadItem();
+        reloadHistory();
+    }
+
+    const columns = [
+        { header: "History", render: (entry) => `${entry.person}, ${entry.fromDate} to ${entry.toDate ?? ""}` },
+    ];
+    let itemContent;
+    if (itemLoading) itemContent = <p>Loading equipment…</p>;
+    else if (item) itemContent = <>
+        <h1>{item.tag}</h1>
+        <p>{item.holder ? `With ${item.holder}` : "In the cupboard"}</p>
+        <Notice>{itemError?.message}</Notice>
+        {item.holder ? (
+            <Form key={`back-${id}`} initialValues={{ date: "" }} submitLabel="Take back" onSubmit={takeBack} resetOnSubmit={false}>
+                <Field label="Date" name="date" type="date" />
+            </Form>
+        ) : (
+            <Form key={`out-${id}`} initialValues={{ person: "", date: "" }} submitLabel="Hand out" onSubmit={handOut} resetOnSubmit={false}>
+                <Field label="Person" name="person" />
+                <Field label="Date" name="date" type="date" />
+            </Form>
+        )}
+    </>;
+    else itemContent = <Notice>{itemError?.message}</Notice>;
+
+    return (
+        <section>
+            {itemContent}
+            <h2>History</h2>
+            <Notice>{historyError?.message}</Notice>
+            {historyLoading ? <p>Loading history…</p> : <DataTable columns={columns} rows={history} emptyText="Nobody had this yet" />}
+        </section>
+    );
+}
+
 export default {
     menu: { label: "Equipment", to: "/equipment", order: 90 },
-    routes: [{ path: "/equipment", element: <EquipmentPage /> }],
+    routes: [
+        { path: "/equipment", element: <EquipmentPage /> },
+        { path: "/equipment/:id", element: <EquipmentDetailPage /> },
+    ],
 };
