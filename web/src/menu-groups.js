@@ -39,14 +39,7 @@ export function groupMenu(menu) {
     const result = [];
     const byTitle = new Map();
     const workOrder = ["/tickets", "/search", "/board", "/assignments", "/tags"];
-    const orderedMenu = [...menu];
-    const workEntries = menu.filter(({ to }) => workOrder.includes(to));
-    workEntries.sort((a, b) => workOrder.indexOf(a.to) - workOrder.indexOf(b.to));
-    let nextWorkEntry = 0;
-    for (let index = 0; index < orderedMenu.length; index += 1) {
-        if (workOrder.includes(orderedMenu[index].to)) orderedMenu[index] = workEntries[nextWorkEntry++];
-    }
-    for (const entry of orderedMenu) {
+    for (const entry of menu) {
         const [title, picture] = groups[entry.to] ?? ["More", "dot"];
         let group = byTitle.get(title);
         if (!group) {
@@ -56,5 +49,7 @@ export function groupMenu(menu) {
         }
         group.entries.push({ ...entry, picture });
     }
+    const workGroup = byTitle.get("Work");
+    workGroup?.entries.sort((a, b) => workOrder.indexOf(a.to) - workOrder.indexOf(b.to));
     return result;
 }
