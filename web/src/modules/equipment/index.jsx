@@ -57,6 +57,7 @@ function EquipmentDetailPage() {
         reloadHistory();
     }
 
+    const sortedHistory = [...history].sort((a, b) => b.fromDate.localeCompare(a.fromDate));
     const columns = [
         { header: "History", render: (entry) => `${entry.person}, ${entry.fromDate} to ${entry.toDate ?? ""}` },
     ];
@@ -84,7 +85,7 @@ function EquipmentDetailPage() {
             {itemContent}
             <h2>History</h2>
             <Notice>{historyError?.message}</Notice>
-            {historyLoading ? <p>Loading history…</p> : <DataTable columns={columns} rows={history} emptyText="Nobody had this yet" />}
+            {historyLoading ? <p>Loading history…</p> : <DataTable columns={columns} rows={sortedHistory} emptyText="Nobody had this yet" />}
         </section>
     );
 }

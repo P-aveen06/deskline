@@ -97,13 +97,13 @@ describe("equipment", () => {
             .mockResolvedValueOnce([{ person: "Dev Shah", fromDate: "2027-01-04", toDate: "2027-01-20" }])
             .mockResolvedValueOnce(secondOut).mockResolvedValueOnce(secondOut)
             .mockResolvedValueOnce([
-                { person: "Ari Patel", fromDate: "2027-01-21", toDate: null },
                 { person: "Dev Shah", fromDate: "2027-01-04", toDate: "2027-01-20" },
+                { person: "Ari Patel", fromDate: "2027-01-21", toDate: null },
             ])
             .mockResolvedValueOnce(firstBack).mockResolvedValueOnce(firstBack)
             .mockResolvedValueOnce([
-                { person: "Ari Patel", fromDate: "2027-01-21", toDate: "2027-01-22" },
                 { person: "Dev Shah", fromDate: "2027-01-04", toDate: "2027-01-20" },
+                { person: "Ari Patel", fromDate: "2027-01-21", toDate: "2027-01-22" },
             ]);
         renderApp("/equipment/1", { modules: [equipmentModule] });
         await screen.findByText("Nobody had this yet");
