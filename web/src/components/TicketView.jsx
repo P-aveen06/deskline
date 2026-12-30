@@ -8,6 +8,7 @@ import Form from "./Form.jsx";
 import Notice from "./Notice.jsx";
 import TicketChoices from "./TicketChoices.jsx";
 import ReplyForm from "./ReplyForm.jsx";
+import TicketHistory from "./TicketHistory.jsx";
 import { statusNames } from "../status-names.js";
 import { todayText } from "../today.js";
 
@@ -44,7 +45,7 @@ export default function TicketView({ id, titleTag: Title = "h1", onChange }) {
     if (loading) return <p>Loading ticket…</p>;
     if (!data) return <Notice>{error?.message}</Notice>;
 
-    const { ticket, agent, answerBy, tags, conversation, otherTickets } = data;
+    const { ticket, agent, answerBy, tags, conversation, history, otherTickets } = data;
     const messages = [
         { id: "description", kind: "requester", author: ticket.requester, text: ticket.description || "No description", date: ticket.openedOn },
         ...conversation.map((message) => ({ ...message, kind: messageKind(message, ticket.requester) })),
@@ -57,12 +58,15 @@ export default function TicketView({ id, titleTag: Title = "h1", onChange }) {
             <Notice>{error?.message ?? actionError?.message ?? success}</Notice>
             <div className="ticket-columns">
                 <div className="messages">
-                    {messages.map((message, index) => (
-                        <article className="message" data-kind={message.kind} key={message.id}>
-                            <header><strong>{messageLabel(message.kind, message.author, ticket.requester)}</strong>{index === 0 ? <span>{message.date}</span> : null}</header>
-                            <p>{message.text}</p>
-                        </article>
-                    ))}
+                    <div className="conversation">
+                        {messages.map((message, index) => (
+                            <article className="message" data-kind={message.kind} key={message.id}>
+                                <header><strong>{messageLabel(message.kind, message.author, ticket.requester)}</strong>{index === 0 ? <span>{message.date}</span> : null}</header>
+                                <p>{message.text}</p>
+                            </article>
+                        ))}
+                    </div>
+                    <TicketHistory history={history} />
                 </div>
                 <aside className="ticket-side">
                     <h2>Details</h2>

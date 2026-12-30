@@ -556,6 +556,11 @@ tbody tr:last-child td {
 .board-card { position: relative; min-width: 0; padding: 0.75rem 0.875rem; border: 1px solid var(--border); border-left: 3px solid var(--priority); border-radius: var(--radius); background: var(--surface) }
 .card-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.75rem; margin: 0; color: var(--muted) }
 
+.history h2 { margin: 1.5rem 0 0.5rem; font-size: 1rem }
+.history ol { margin: 0; padding: 0; border-left: 2px solid var(--border); color: var(--muted); list-style: none }
+.history li { position: relative; padding: 0.25rem 0 0.25rem 1rem }
+.history li::before { position: absolute; top: 0.625rem; left: -0.3125rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--control-border); content: "" }
+
 @media (min-width: 60rem) {
     .app > main:has(.board) { max-width: 100rem }
     .board { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)) }
