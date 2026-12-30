@@ -140,6 +140,24 @@ describe("equipment", () => {
         expect(screen.getByLabelText("Date")).toHaveValue("2027-01-04");
     });
 
+    it("shows a rejected detail-page request and retains entered form values", async () => {
+        request.mockResolvedValueOnce(item).mockResolvedValueOnce([])
+            .mockResolvedValueOnce({ ...item, holder: "Dev Shah" })
+            .mockResolvedValueOnce({ ...item, holder: "Dev Shah" })
+            .mockResolvedValueOnce([{ person: "Dev Shah", fromDate: "2027-01-04", toDate: null }])
+            .mockRejectedValueOnce(new Error("date must not be before the hand-out"));
+        renderApp("/equipment/1", { modules: [equipmentModule] });
+        await screen.findByRole("heading", { name: item.tag });
+        fireEvent.change(screen.getByLabelText("Person"), { target: { value: "Dev Shah" } });
+        fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2027-01-04" } });
+        fireEvent.click(screen.getByRole("button", { name: "Hand out" }));
+        expect(await screen.findByText("With Dev Shah")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2027-01-03" } });
+        fireEvent.click(screen.getByRole("button", { name: "Take back" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("date must not be before the hand-out");
+        expect(screen.getByLabelText("Date")).toHaveValue("2027-01-03");
+    });
+
     it("shows rejected item and history requests", async () => {
         request.mockRejectedValueOnce(new Error("item failed")).mockRejectedValueOnce(new Error("history failed"));
         renderApp("/equipment/1", { modules: [equipmentModule] });

@@ -57,7 +57,7 @@ function EquipmentDetailPage() {
         reloadHistory();
     }
 
-    const sortedHistory = [...history].sort((a, b) => b.fromDate.localeCompare(a.fromDate));
+    const sortedHistory = [...history].sort((a, b) => new Date(`${b.fromDate}T00:00:00`) - new Date(`${a.fromDate}T00:00:00`));
     const columns = [
         { header: "History", render: (entry) => `${entry.person}, ${entry.fromDate} to ${entry.toDate ?? ""}` },
     ];
