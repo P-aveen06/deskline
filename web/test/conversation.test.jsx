@@ -50,7 +50,7 @@ describe("Conversations module", () => {
         request.mockImplementation((method, path, body) => {
             if (method === "GET" && path === "/tickets/1/details") return Promise.resolve({ ticket, conversation });
             if (method === "POST" && path === "/tickets/1/replies") {
-                conversation = [...conversation, { id: 4, kind: "reply", author: body.author, text: body.text }];
+                conversation = [{ id: 4, kind: "reply", author: body.author, text: body.text }, ...conversation];
                 return Promise.resolve({});
             }
             return Promise.resolve({});
@@ -75,6 +75,21 @@ describe("Conversations module", () => {
         expect(await screen.findByText("Newest reply — requester")).toBeInTheDocument();
         expect(screen.queryByText("Hidden note — system")).not.toBeInTheDocument();
         expect(request.mock.calls.every(([method, path]) => method === "GET" && path === "/tickets/1/details" || method === "POST" && path === "/tickets/1/replies")).toBe(true);
+    });
+
+    it("orders newest-first replies with non-numeric IDs without showing notes", async () => {
+        request.mockResolvedValueOnce({
+            ticket,
+            conversation: [
+                { id: "reply-later", kind: "reply", author: "requester", text: "Later" },
+                { id: "note", kind: "note", author: "system", text: "Private" },
+                { id: "reply-earlier", kind: "reply", author: "agent", text: "Earlier" },
+            ],
+        });
+        renderApp("/conversations/1", { modules: [conversationModule] });
+        await screen.findByRole("heading", { name: ticket.subject });
+        expect(screen.getAllByText(/—/).map((element) => element.textContent)).toEqual(["Earlier — agent", "Later — requester"]);
+        expect(screen.queryByText("Private — system")).not.toBeInTheDocument();
     });
 
     it("validates empty replies and retains text after rejected sends", async () => {
