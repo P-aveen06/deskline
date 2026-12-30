@@ -14,6 +14,19 @@ describe("groupMenu", () => {
         ]);
     });
 
+    it("orders the Work pages explicitly", () => {
+        const menu = [
+            { to: "/tags", label: "Tags" },
+            { to: "/board", label: "Board" },
+            { to: "/assignments", label: "Assignments" },
+            { to: "/search", label: "Search" },
+            { to: "/tickets", label: "Tickets" },
+        ];
+        expect(groupMenu(menu).find(({ title }) => title === "Work").entries.map(({ label }) => label)).toEqual([
+            "Tickets", "Search", "Board", "Assignments", "Tags",
+        ]);
+    });
+
     it("returns no groups for an empty menu", () => {
         expect(groupMenu([])).toEqual([]);
     });
