@@ -66,6 +66,41 @@ describe("Tickets module", () => {
         expect(await screen.findByRole("link", { name: ticket.subject })).toHaveAttribute("href", "/tickets/1");
     });
 
+    it("renders each history sentence oldest first beneath the conversation and hides empty history", async () => {
+        const history = [
+            { id: 1, kind: "opened", to: "Dev Shah" },
+            { id: 2, kind: "status", from: "open", to: "pending" },
+            { id: 3, kind: "priority", from: "low", to: "high" },
+            { id: 4, kind: "subject", from: "Printer" },
+            { id: 5, kind: "requester", from: "Dev", to: "Dev Shah" },
+            { id: 6, kind: "description" },
+            { id: 7, kind: "tags", to: "billing, printer" },
+            { id: 8, kind: "tags", to: "" },
+            { id: 9, kind: "agent", from: null, to: "Ana Cruz" },
+            { id: 10, kind: "agent", from: "Nour Haddad", to: "Ana Cruz" },
+            { id: 11, kind: "agent", from: "Ana Cruz", to: null },
+        ];
+        request.mockImplementation((method, path) => mockAgentsFallback(method, path) ?? (method === "GET" && path === "/tickets/1/details" ? Promise.resolve({ ...details, history }) : Promise.reject(new Error("Unexpected request"))));
+        const populatedRender = renderApp("/tickets/1", { modules: [ticketsModule] });
+        const section = await screen.findByRole("heading", { name: "What happened" }).then((heading) => heading.closest("section"));
+        const list = within(section).getByRole("list");
+        expect([...list.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
+            "Dev Shah opened this ticket", "Status changed from Open to Waiting for a reply", "Priority changed from low to high",
+            'Subject changed, it was "Printer"', "Requester changed from Dev to Dev Shah", "Description changed",
+            "Tags changed to billing, printer", "Tags removed", "Assigned to Ana Cruz",
+            "Handed from Nour Haddad to Ana Cruz", "Ana Cruz no longer has this ticket",
+        ]);
+        const leftColumn = document.querySelector(".ticket-columns").firstElementChild;
+        expect(leftColumn).toContainElement(section);
+        expect(leftColumn.querySelector(".conversation").compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        populatedRender.unmount();
+        request.mockImplementation((method, path) => mockAgentsFallback(method, path) ?? (method === "GET" && path === "/tickets/1/details" ? Promise.resolve({ ...details, history: [] }) : Promise.reject(new Error("Unexpected request"))));
+        const emptyRender = renderApp("/tickets/1", { modules: [ticketsModule] });
+        await screen.findByText(ticket.subject);
+        expect(screen.queryByRole("heading", { name: "What happened" })).not.toBeInTheDocument();
+        emptyRender.unmount();
+    });
+
     it("renders ticket detail in heading, conversation, then side panel order", async () => {
         request.mockImplementation((method, path) => mockAgentsFallback(method, path) ?? (method === "GET" && path === "/tickets/1/details" ? Promise.resolve({ ...details, conversation: [
             { id: 2, kind: "reply", author: "Support", text: "Try restarting" },
