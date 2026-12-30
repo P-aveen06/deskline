@@ -16,10 +16,11 @@ describe("Conversations module", () => {
         expect(conversationModule.routes.map(({ path }) => path)).toEqual(["/conversations", "/conversations/:id"]);
     });
 
-    it("shows an empty list and links every listed subject", async () => {
+    it("shows the Conversations heading and empty ticket list", async () => {
         request.mockResolvedValueOnce([]);
         renderApp("/conversations", { modules: [conversationModule] });
-        expect(await screen.findByText("No tickets yet")).toBeInTheDocument();
+        expect(await screen.findByRole("heading", { name: "Conversations" })).toBeInTheDocument();
+        expect(screen.getByText("No tickets yet")).toBeInTheDocument();
     });
 
     it("links each subject to its conversation", async () => {
@@ -40,26 +41,32 @@ describe("Conversations module", () => {
         expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
     });
 
-    it("posts the selected author and refreshes replies oldest first, resetting the form", async () => {
-        let conversation = [];
+    it("submits replies, persists them after reload, and shows replies oldest first", async () => {
+        let conversation = [{ id: "note", kind: "note", author: "system", text: "Hidden note" }];
         request.mockImplementation((method, path, body) => {
             if (method === "GET" && path === "/tickets/1/details") return Promise.resolve({ ticket, conversation });
             if (method === "POST" && path === "/tickets/1/replies") {
-                conversation = [{ id: "newer", kind: "reply", author: body.author, text: body.text }, { id: "older", kind: "reply", author: "agent", text: "Older" }];
+                conversation = [{ id: "newer", kind: "reply", author: body.author, text: body.text }, { id: "older", kind: "reply", author: "agent", text: "Older" }, ...conversation];
                 return Promise.resolve({});
             }
             return Promise.resolve({});
         });
-        renderApp("/conversations/1", { modules: [conversationModule] });
+        const view = renderApp("/conversations/1", { modules: [conversationModule] });
         await screen.findByRole("heading", { name: ticket.subject });
         fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "Newest" } });
         fireEvent.click(screen.getByRole("radio", { name: "As requester" }));
         fireEvent.click(screen.getByRole("button", { name: "Send" }));
         expect(await screen.findByText("Older — agent")).toBeInTheDocument();
         expect(screen.getByText("Newest — requester")).toBeInTheDocument();
+        expect(screen.queryByText("Hidden note — system")).not.toBeInTheDocument();
         expect(screen.getByLabelText("Reply")).toHaveValue("");
         expect(request).toHaveBeenCalledWith("POST", "/tickets/1/replies", { text: "Newest", author: "requester" });
         await waitFor(() => expect(request.mock.calls.filter(([method]) => method === "GET")).toHaveLength(2));
+        view.unmount();
+        renderApp("/conversations/1", { modules: [conversationModule] });
+        expect(await screen.findByText("Older — agent")).toBeInTheDocument();
+        expect(screen.getByText("Newest — requester")).toBeInTheDocument();
+        expect(screen.queryByText("Hidden note — system")).not.toBeInTheDocument();
         expect(request.mock.calls.every(([method, path]) => method === "GET" && path === "/tickets/1/details" || method === "POST" && path === "/tickets/1/replies")).toBe(true);
     });
 
