@@ -12,7 +12,7 @@ function EquipmentPage() {
     const { data: equipment = [], error, loading, reload } = useLoad(() => request("GET", "/equipment"), []);
 
     async function createEquipment(values) {
-        await request("POST", "/equipment", { tag: values.tag, kind: values.kind, model: values.model });
+        await request("POST", "/equipment", { tag: values.tag, kind: values.kind.toLocaleLowerCase(), model: values.model });
         reload();
     }
 

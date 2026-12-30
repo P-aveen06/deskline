@@ -48,7 +48,7 @@ describe("equipment", () => {
         fireEvent.change(screen.getByLabelText("Tag"), { target: { value: item.tag } });
         fireEvent.change(screen.getByLabelText("Model"), { target: { value: item.model } });
         fireEvent.click(screen.getByRole("button", { name: "Add item" }));
-        expect(request).toHaveBeenNthCalledWith(2, "POST", "/equipment", { tag: item.tag, kind: "Laptop", model: item.model });
+        expect(request).toHaveBeenNthCalledWith(2, "POST", "/equipment", { tag: item.tag, kind: "laptop", model: item.model });
         expect(await screen.findByText(item.tag)).toBeInTheDocument();
         expect(await screen.findByText("In the cupboard")).toBeInTheDocument();
         expect(request).toHaveBeenNthCalledWith(3, "GET", "/equipment");
