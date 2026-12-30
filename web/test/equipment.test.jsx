@@ -86,6 +86,46 @@ describe("equipment", () => {
         expect(await screen.findByText("Dev Shah, 2027-01-04 to 2027-01-20")).toBeInTheDocument();
     });
 
+    it("shows multiple history intervals latest first", async () => {
+        const firstOut = { ...item, holder: "Dev Shah" };
+        const firstBack = { ...item, holder: null };
+        const secondOut = { ...item, holder: "Ari Patel" };
+        request.mockResolvedValueOnce(item).mockResolvedValueOnce([])
+            .mockResolvedValueOnce(firstOut).mockResolvedValueOnce(firstOut)
+            .mockResolvedValueOnce([{ person: "Dev Shah", fromDate: "2027-01-04", toDate: null }])
+            .mockResolvedValueOnce(firstBack).mockResolvedValueOnce(firstBack)
+            .mockResolvedValueOnce([{ person: "Dev Shah", fromDate: "2027-01-04", toDate: "2027-01-20" }])
+            .mockResolvedValueOnce(secondOut).mockResolvedValueOnce(secondOut)
+            .mockResolvedValueOnce([
+                { person: "Ari Patel", fromDate: "2027-01-21", toDate: null },
+                { person: "Dev Shah", fromDate: "2027-01-04", toDate: "2027-01-20" },
+            ])
+            .mockResolvedValueOnce(firstBack).mockResolvedValueOnce(firstBack)
+            .mockResolvedValueOnce([
+                { person: "Ari Patel", fromDate: "2027-01-21", toDate: "2027-01-22" },
+                { person: "Dev Shah", fromDate: "2027-01-04", toDate: "2027-01-20" },
+            ]);
+        renderApp("/equipment/1", { modules: [equipmentModule] });
+        await screen.findByText("Nobody had this yet");
+        fireEvent.change(screen.getByLabelText("Person"), { target: { value: "Dev Shah" } });
+        fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2027-01-04" } });
+        fireEvent.click(screen.getByRole("button", { name: "Hand out" }));
+        await screen.findByText("With Dev Shah");
+        fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2027-01-20" } });
+        fireEvent.click(screen.getByRole("button", { name: "Take back" }));
+        await screen.findByText("In the cupboard");
+        fireEvent.change(screen.getByLabelText("Person"), { target: { value: "Ari Patel" } });
+        fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2027-01-21" } });
+        fireEvent.click(screen.getByRole("button", { name: "Hand out" }));
+        await screen.findByText("With Ari Patel");
+        fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2027-01-22" } });
+        fireEvent.click(screen.getByRole("button", { name: "Take back" }));
+        expect(await screen.findByText("Ari Patel, 2027-01-21 to 2027-01-22")).toBeInTheDocument();
+        const rows = screen.getAllByRole("row");
+        expect(within(rows[1]).getByText("Ari Patel, 2027-01-21 to 2027-01-22")).toBeInTheDocument();
+        expect(within(rows[2]).getByText("Dev Shah, 2027-01-04 to 2027-01-20")).toBeInTheDocument();
+    });
+
     it("requires a person and retains values after a rejected hand-out", async () => {
         request.mockResolvedValueOnce(item).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("hand-out failed"));
         renderApp("/equipment/1", { modules: [equipmentModule] });
