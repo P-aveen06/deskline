@@ -1,0 +1,86 @@
+import { fireEvent, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { request } from "../src/api.js";
+import equipmentModule from "../src/modules/equipment/index.jsx";
+import { renderApp } from "./support.jsx";
+
+vi.mock("../src/api.js", () => ({ request: vi.fn() }));
+
+const item = { id: 1, tag: "LAP-001", kind: "Laptop", model: "ThinkPad T14", holder: null };
+beforeEach(() => request.mockReset());
+
+describe("equipment", () => {
+    it("exports the ordered menu entry and opens from navigation", async () => {
+        expect(equipmentModule.menu).toEqual({ label: "Equipment", to: "/equipment", order: 90 });
+        expect(equipmentModule.routes.map(({ path }) => path)).toEqual(["/equipment"]);
+        request.mockResolvedValue([]);
+        renderApp("/", { modules: [equipmentModule] });
+        fireEvent.click(screen.getByRole("link", { name: "Equipment" }));
+        expect(await screen.findByRole("heading", { name: "Equipment" })).toBeInTheDocument();
+        expect(await screen.findByText("No equipment yet")).toBeInTheDocument();
+    });
+
+    it("shows the empty state and add form choices", async () => {
+        request.mockResolvedValue([]);
+        renderApp("/equipment", { modules: [equipmentModule] });
+        expect(await screen.findByText("No equipment yet")).toBeInTheDocument();
+        expect(screen.getByLabelText("Tag")).toBeInTheDocument();
+        expect(screen.getByLabelText("Model")).toBeInTheDocument();
+        for (const kind of ["Laptop", "Phone", "Monitor", "Other"]) expect(screen.getByRole("radio", { name: kind })).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "Laptop" })).toBeChecked();
+        expect(screen.getByRole("button", { name: "Add item" })).toBeInTheDocument();
+    });
+
+    it("shows equipment and cupboard fallback holders", async () => {
+        request.mockResolvedValue([item, { ...item, id: 2, tag: "PHN-002", kind: "Phone", holder: "Mira Sen" }]);
+        renderApp("/equipment", { modules: [equipmentModule] });
+        const table = await screen.findByRole("table");
+        expect(within(table).getByText("LAP-001")).toBeInTheDocument();
+        expect(within(table).getAllByText("ThinkPad T14")).toHaveLength(2);
+        expect(within(table).getByText("In the cupboard")).toBeInTheDocument();
+        expect(within(table).getByText("Mira Sen")).toBeInTheDocument();
+    });
+
+    it("creates equipment and reloads the list", async () => {
+        request.mockResolvedValueOnce([]).mockResolvedValueOnce(item).mockResolvedValueOnce([item]);
+        renderApp("/equipment", { modules: [equipmentModule] });
+        await screen.findByText("No equipment yet");
+        fireEvent.change(screen.getByLabelText("Tag"), { target: { value: item.tag } });
+        fireEvent.change(screen.getByLabelText("Model"), { target: { value: item.model } });
+        fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+        expect(request).toHaveBeenNthCalledWith(2, "POST", "/equipment", { tag: item.tag, kind: "laptop", model: item.model });
+        expect(await screen.findByText(item.tag)).toBeInTheDocument();
+        expect(await screen.findByText("In the cupboard")).toBeInTheDocument();
+        expect(request).toHaveBeenNthCalledWith(3, "GET", "/equipment");
+    });
+
+    it("shows duplicate-tag errors and retains entered values", async () => {
+        request.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("Tag already used"));
+        renderApp("/equipment", { modules: [equipmentModule] });
+        await screen.findByText("No equipment yet");
+        fireEvent.change(screen.getByLabelText("Tag"), { target: { value: item.tag } });
+        fireEvent.change(screen.getByLabelText("Model"), { target: { value: item.model } });
+        fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Tag already used");
+        expect(screen.getByLabelText("Tag")).toHaveValue(item.tag);
+        expect(screen.getByLabelText("Model")).toHaveValue(item.model);
+    });
+
+    it("shows a rejected list request", async () => {
+        request.mockRejectedValueOnce(new Error("equipment load failed"));
+        renderApp("/equipment", { modules: [equipmentModule] });
+        expect(await screen.findByRole("alert")).toHaveTextContent("equipment load failed");
+    });
+
+    it("shows a rejected create request and retains entered values", async () => {
+        request.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("equipment create failed"));
+        renderApp("/equipment", { modules: [equipmentModule] });
+        await screen.findByText("No equipment yet");
+        fireEvent.change(screen.getByLabelText("Tag"), { target: { value: item.tag } });
+        fireEvent.change(screen.getByLabelText("Model"), { target: { value: item.model } });
+        fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("equipment create failed");
+        expect(screen.getByLabelText("Tag")).toHaveValue(item.tag);
+        expect(screen.getByLabelText("Model")).toHaveValue(item.model);
+    });
+});
