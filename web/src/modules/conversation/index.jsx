@@ -28,7 +28,7 @@ function ConversationPage() {
 
     const replies = [...(data?.conversation ?? [])]
         .filter((message) => message.kind === "reply")
-        .sort((left, right) => left.id - right.id);
+        .reverse();
     let content;
     if (loading && !data) content = <p>Loading conversation…</p>;
     else if (data) content = <>

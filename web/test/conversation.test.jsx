@@ -45,7 +45,7 @@ describe("Conversations module", () => {
         request.mockImplementation((method, path, body) => {
             if (method === "GET" && path === "/tickets/1/details") return Promise.resolve({ ticket, conversation });
             if (method === "POST" && path === "/tickets/1/replies") {
-                conversation = [{ id: 2, kind: "reply", author: body.author, text: body.text }, { id: 1, kind: "reply", author: "agent", text: "Older" }];
+                conversation = [{ id: "newer", kind: "reply", author: body.author, text: body.text }, { id: "older", kind: "reply", author: "agent", text: "Older" }];
                 return Promise.resolve({});
             }
             return Promise.resolve({});
