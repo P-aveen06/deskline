@@ -1,8 +1,8 @@
-import { BrowserRouter, Link, NavLink, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes } from "react-router";
 import { appName } from "./app-info.js";
 import Home from "./pages/Home.jsx";
 import NotFound from "./pages/NotFound.jsx";
-import ColorSwitch from "./components/ColorSwitch.jsx";
+import SideMenu from "./components/SideMenu.jsx";
 
 const featureModules = Object.values(import.meta.glob("./modules/*/index.jsx", { eager: true, import: "default" }));
 
@@ -16,19 +16,7 @@ export default function App({ modules = featureModules }) {
         <BrowserRouter>
             <title>{appName}</title>
             <div className="app">
-                <header className="site-header">
-                    <Link className="brand" to="/">
-                        {appName}
-                    </Link>
-                    <nav aria-label="Main">
-                        {menu.map((entry) => (
-                            <NavLink key={entry.to} to={entry.to}>
-                                {entry.label}
-                            </NavLink>
-                        ))}
-                    </nav>
-                    <ColorSwitch />
-                </header>
+                <SideMenu menu={menu} />
                 <main>
                     <Routes>
                         <Route path="/" element={<Home menu={menu} />} />
