@@ -26,9 +26,8 @@ function ConversationPage() {
         reload();
     }
 
-    const replies = [...(data?.conversation ?? [])]
-        .filter((message) => message.kind === "reply")
-        .reverse();
+    const replies = (data?.conversation ?? [])
+        .filter((message) => message.kind === "reply");
     let content;
     if (loading && !data) content = <p>Loading conversation…</p>;
     else if (data) content = <>
