@@ -43,33 +43,36 @@ describe("Conversations module", () => {
 
     it("submits replies, persists them after reload, and shows replies oldest first", async () => {
         let conversation = [
-            { id: "older", kind: "reply", author: "agent", text: "Older" },
-            { id: "note", kind: "note", author: "system", text: "Hidden note" },
+            { id: 2, kind: "reply", author: "requester", text: "Newer" },
+            { id: 3, kind: "note", author: "system", text: "Hidden note" },
+            { id: 1, kind: "reply", author: "agent", text: "Older" },
         ];
         request.mockImplementation((method, path, body) => {
             if (method === "GET" && path === "/tickets/1/details") return Promise.resolve({ ticket, conversation });
             if (method === "POST" && path === "/tickets/1/replies") {
-                conversation = [...conversation, { id: `reply-${conversation.length}`, kind: "reply", author: body.author, text: body.text }];
+                conversation = [...conversation, { id: 4, kind: "reply", author: body.author, text: body.text }];
                 return Promise.resolve({});
             }
             return Promise.resolve({});
         });
         const view = renderApp("/conversations/1", { modules: [conversationModule] });
         await screen.findByRole("heading", { name: ticket.subject });
-        fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "Newest" } });
+        fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "Newest reply" } });
         fireEvent.click(screen.getByRole("radio", { name: "As requester" }));
         fireEvent.click(screen.getByRole("button", { name: "Send" }));
         expect(await screen.findByText("Older — agent")).toBeInTheDocument();
-        expect(await screen.findByText("Newest — requester")).toBeInTheDocument();
-        expect(screen.getAllByText(/—/).map((element) => element.textContent)).toEqual(["Older — agent", "Newest — requester"]);
+        expect(await screen.findByText("Newer — requester")).toBeInTheDocument();
+        expect(await screen.findByText("Newest reply — requester")).toBeInTheDocument();
+        expect(screen.getAllByText(/—/).map((element) => element.textContent)).toEqual(["Older — agent", "Newer — requester", "Newest reply — requester"]);
         expect(screen.queryByText("Hidden note — system")).not.toBeInTheDocument();
         expect(screen.getByLabelText("Reply")).toHaveValue("");
-        expect(request).toHaveBeenCalledWith("POST", "/tickets/1/replies", { text: "Newest", author: "requester" });
+        expect(request).toHaveBeenCalledWith("POST", "/tickets/1/replies", { text: "Newest reply", author: "requester" });
         await waitFor(() => expect(request.mock.calls.filter(([method]) => method === "GET")).toHaveLength(2));
         view.unmount();
         renderApp("/conversations/1", { modules: [conversationModule] });
         expect(await screen.findByText("Older — agent")).toBeInTheDocument();
-        expect(await screen.findByText("Newest — requester")).toBeInTheDocument();
+        expect(await screen.findByText("Newer — requester")).toBeInTheDocument();
+        expect(await screen.findByText("Newest reply — requester")).toBeInTheDocument();
         expect(screen.queryByText("Hidden note — system")).not.toBeInTheDocument();
         expect(request.mock.calls.every(([method, path]) => method === "GET" && path === "/tickets/1/details" || method === "POST" && path === "/tickets/1/replies")).toBe(true);
     });
