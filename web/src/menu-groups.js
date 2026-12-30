@@ -53,10 +53,9 @@ export function groupMenu(menu) {
     workGroup?.entries.sort((a, b) => {
         const rankA = workOrder.indexOf(a.to);
         const rankB = workOrder.indexOf(b.to);
-        if (rankA === -1 && rankB === -1) return 0;
-        if (rankA === -1) return 1;
-        if (rankB === -1) return -1;
-        return rankA - rankB;
+        const orderA = rankA === -1 ? workOrder.length : rankA;
+        const orderB = rankB === -1 ? workOrder.length : rankB;
+        return orderA - orderB;
     });
     return result;
 }

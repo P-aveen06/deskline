@@ -16,6 +16,7 @@ describe("groupMenu", () => {
             { title: "More", entries: [{ ...menu[0], picture: "dot" }, { ...menu[2], picture: "dot" }] },
             { title: "Work", entries: [{ ...menu[1], picture: "inbox" }] },
         ]);
+        expect(groupMenu(menu)[0].entries.map(({ picture }) => picture)).toEqual(["dot", "dot"]);
     });
 
     it("orders the Work pages explicitly", () => {
