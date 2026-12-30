@@ -57,7 +57,7 @@ function EquipmentDetailPage() {
         reloadHistory();
     }
 
-    const sortedHistory = [...history].sort((a, b) => new Date(`${b.fromDate}T00:00:00`) - new Date(`${a.fromDate}T00:00:00`));
+    const sortedHistory = [...history].sort((a, b) => Date.parse(b.fromDate) - Date.parse(a.fromDate));
     const columns = [
         { header: "History", render: (entry) => `${entry.person}, ${entry.fromDate} to ${entry.toDate ?? ""}` },
     ];
